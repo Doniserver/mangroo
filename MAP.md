@@ -1,11 +1,12 @@
 # MAP: mangroo (페이지 + Tier 1 백엔드, 단일 출처)
 
 ## Entry Points
-- `index.html`: GitHub Pages와 로컬 서버가 같이 쓰는 화면. 로컬에서는 `/api`가 같은 출처
-- `scripts/serve.py`: 원장이 비어 있으면 오프라인 스냅샷을 넣고 `http://127.0.0.1:8765/` 를 연다
+- `app.html`: 맥 발표 최적화(LIVE) + 청중 QR 최소 PWA(SNAPSHOT) 단일 실앱. `manifest.webmanifest`·`sw.js` 연동
+- `index.html`: 과제 소개·기술 브리프 정적 페이지(동결). GitHub Pages 루트와 기존 계약 테스트 호환
+- `scripts/serve.py`: 원장이 비어 있으면 오프라인 스냅샷을 넣고 `http://127.0.0.1:8765/app.html` 을 안내한다
 - `scripts/run_collect.py`: 오프라인(`--offline`)·실시간 1차 출처 수집 + 병합·접기·검증 CLI
 - `scripts/eval_harness.py`: 중복 F1·정정 누락·무근거 확정·역순 선형성 자동 채점 CLI
-- `src/mangroo/api/server.py`: 5종 HTTP API + `/`·`/assets` 정적 서빙(경로 탈출·`.env`·`src/`·DB는 403)
+- `src/mangroo/api/server.py`: 8종 HTTP API + `/`, `/app.html`, `/manifest.webmanifest`, `/sw.js`, `/assets/*` 정적 서빙(경로 탈출·`.env`·`src/`·DB는 403)
 
 ## Module Graph
 - `src/mangroo/config.py`: 감각·안정성·보안 상수(값별 선택 근거 주석 필수)
@@ -25,7 +26,8 @@
 - `allowed_globs`: `mangroo/**` · `forbidden_globs`: `.env*`(예시 제외), `*.db`, 키 파일, lockfile
 
 ## Contracts & Data
-- `contracts/*.schema.json`: CanonicalDoc · EventRevision · LensCartridge JSON Schema
+- `contracts/*.schema.json`: CanonicalDoc · EventRevision · LensCartridge · BriefingV2(2배지·4축 보정 매칭·4유형 반대·CAMS 스팬) JSON Schema
+- `docs/FRONTEND_DIRECTION.md`: `app.html`·최소 PWA·버튼 4층 분류·`mangroo:v1:state`·Network-First 캐시 영속 정본
 - `lenses/*.md`: 4종 렌즈 카트리지(각 ≤300토큰 검증)
 - `fixtures/`: 역순 DART, 3단계 나라장터, 재탕 5+2 RSS 픽스처
 
