@@ -10,6 +10,9 @@ import SourceAuditBoard from './components/viz/SourceAuditBoard'
 import FactTimelinePanel from './components/FactTimelinePanel'
 import WikiRabbitHole from './components/WikiRabbitHole'
 import StormDialog from './components/StormDialog'
+import FollowupThread from './components/FollowupThread'
+import BetterAlternatives from './components/BetterAlternatives'
+import ActionAndPreMortem from './components/ActionAndPreMortem'
 
 export default function App() {
   const [progress,setProgress] = useState<Progress>({})
@@ -18,6 +21,7 @@ export default function App() {
   const [error,setError] = useState('')
   const [trail,setTrail] = useState<Recent[]>([])
   const [selected,highlight] = useState<number[]>([])
+  const [filter,filterSources] = useState<number[]>([])
   const active = useRef<AbortController | null>(null)
   const last = useRef<{data:Analysis;path:Recent[];offline:boolean}|null>(null)
   useEffect(() => {
@@ -32,6 +36,7 @@ export default function App() {
   async function search(input:string, path:Recent[] = []) {
     active.current?.abort()
     highlight([])
+    filterSources([])
     setError('')
     setResult(undefined)
     setTrail(path)
@@ -49,7 +54,7 @@ export default function App() {
       let offline = false
       try {
         data = await analyze(input, signal, part => {
-          if (!signal.aborted) setProgress(prev => ({...prev,...part}))
+          if (!signal.aborted) setProgress(prev => ({...prev,...part,token:(prev.token||'')+(part.token||'')}))
         })
       } catch (e) {
         if (controller.signal.aborted || e instanceof RangeError) throw e
@@ -82,21 +87,28 @@ export default function App() {
       {result && <ArticleHeader data={result}/>}
       <SourcesStrip progress={progress}/>
       {result ? <>
+      {result.degraded && <p role="status">{result.degraded}</p>}
       <GlobalWarningBanner data={result}/>
-      {result.viz && <VizStage viz={result.viz} sources={result.sources} explore={q=>search(q,[...trail,{input:result.input,id:result.id,title:result.article.title}])}/>}
+      {result.viz && <VizStage filter={filterSources} viz={result.viz} sources={result.sources} explore={q=>search(q,[...trail,{input:result.input,id:result.id,title:result.article.title}])}/>}
+      {filter.length>0 && <div className="chart-links"><a href="#audit">선택한 출처 {filter.length}건 점검 ↓</a><button onClick={()=>filterSources([])}>선택 해제</button></div>}
       <div className="columns">
         <div>
           <CitationReader data={result}/>
-          <FactTimelinePanel data={result} selected={selected}/>
+          <FactTimelinePanel data={result} selected={selected} filter={filter}/>
           <StormDialog data={result} offline={!!progress.offline}/>
+          <FollowupThread key={result.id} data={result} offline={!!progress.offline}/>
+          <BetterAlternatives data={result} filter={filter}/>
+          <ActionAndPreMortem data={result}/>
         </div>
         <div>
-          {result.viz && <SourceAuditBoard audit={result.viz.source_audit} highlight={highlight}/>}
+          {result.viz && <SourceAuditBoard audit={result.viz.source_audit} highlight={highlight} filter={filter} clear={()=>filterSources([])}/>}
           <WikiRabbitHole data={result} trail={trail} search={search}/>
         </div>
       </div></> : <div className="columns waiting" aria-busy="true">
         <div><h1>{progress.article?.title || progress.input.slice(0,100)}</h1>
           {progress.summary?.easy.map(item => <p key={item}>{item}</p>)}
+          {!progress.summary && progress.token && <p className="tokens">{progress.token}</p>}
+          <button onClick={()=>search('')}>분석 중지</button>
           <i/><i/><i/></div><div><h2>주장과 근거를 살펴보고 있습니다</h2><i/><i/><i/></div>
       </div>}
     </main>}

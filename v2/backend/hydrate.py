@@ -10,7 +10,6 @@ from urllib.parse import urljoin, urlsplit
 
 import trafilatura
 import urllib3
-from bs4 import BeautifulSoup
 from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -113,13 +112,13 @@ def _extract(url, end):
     title = date = text = ""
     try:
         url, raw = _get(url, end - 2)
-        soup = BeautifulSoup(raw, "html.parser")
-        meta = {m.get("property") or m.get("name"): m.get("content") for m in soup.find_all("meta")}
-        title = meta.get("og:title") or (soup.title.get_text(strip=True) if soup.title else "")
-        date = meta.get("article:published_time") or meta.get("datePublished") or ""
-        text = trafilatura.extract(raw, favor_precision=True, include_comments=False, deduplicate=True) or ""
+        doc = trafilatura.bare_extraction(raw, url=url, favor_precision=True, include_comments=False,
+                                         include_tables=True, deduplicate=True, with_metadata=True)
+        if doc:
+            title, date, text = doc.title or "", doc.date or "", doc.text or ""
         if len(text) >= 120:
-            return dict(source(url, title or text[:70], text[:16000], date), via="trafilatura")
+            return dict(source(url, title or text[:70], text[:16000], date), via="trafilatura",
+                        author=doc.author or "", date=date, sitename=doc.sitename or "", tags=doc.tags or [])
     except Rejected:
         raise
     except (OSError, urllib3.exceptions.HTTPError, ValueError, TypeError):

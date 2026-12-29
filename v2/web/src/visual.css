@@ -1,4 +1,17 @@
 .article-heading { padding:var(--xxl) 0 0 }
+.thread,.related { margin-top:var(--xxl); padding-top:var(--xl); border-top:1px solid var(--rule) }
+.thread h3,.thread p,.related p { margin-block:var(--md) }
+.thread p,.tokens { white-space:pre-wrap }
+.thread form { display:flex; gap:var(--xs); margin-block:var(--md) }
+.thread input { flex:1; padding:var(--sm); border:1px solid var(--rule); background:var(--sheet) }
+.thread button { background:var(--seal); color:var(--white); padding-inline:var(--md); border-radius:var(--s) }
+.thread button:disabled { background:var(--sub) }
+.related button,.alternatives a { display:block; padding:var(--xs) 0; text-align:left; color:var(--blue) }
+.alternatives [role=tablist] { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--xs) }
+.alternatives article[hidden],.claim[hidden] { display:none }
+.action-deck input { width:100% }
+.publication progress { width:100%; accent-color:var(--green) }
+.publication [role=tab]:disabled { color:var(--sub); text-decoration:line-through }
 .article-heading .meta { flex-wrap:wrap; margin-bottom:var(--sm) }
 .article-heading h1 { font-size:clamp(1.72rem,3.1vw,2.75rem); text-wrap:pretty }
 .article-heading+.strip .stages { margin-top:var(--md) }
@@ -68,6 +81,7 @@
   .concept { padding:0; border:none }
 }
 @media(max-width:819px) {
+  .alternatives [role=tablist] { grid-template-columns:minmax(0,1fr) }
   .signal-banner { grid-template-columns:minmax(0,1fr) }
   .signal-banner>div:first-child { border:none; padding:0 }
   .viz-stage [role=tab] { font-size:var(--small); padding:var(--sm) 0 }

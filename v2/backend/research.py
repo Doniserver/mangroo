@@ -7,8 +7,9 @@ from urllib.parse import quote
 import requests
 
 from .hydrate import BANNED, KEYS, belongs, domain, source, validate
+from .financial import disclosures
 
-POOL = ThreadPoolExecutor(4)
+POOL = ThreadPoolExecutor(5)
 MIRRORS = ("collector.com.tr",)
 
 
@@ -34,9 +35,15 @@ def deduplicate(rows):
     kept, tokens, removed, indices = [], [], [], {}
     article = next((r for r in rows if r["kind"]=="article"),None)
     for i,row in enumerate(rows, 1):
+        if row.get("role")=="local_annual":
+            kept.append(row)
+            tokens.append(set())
+            indices[i]=len(kept)
+            continue
         if row["kind"]=="dart" and article:
             issuer = row.get("issuer") or row["title"].partition(" ")[0]
-            if not issuer_mentioned(issuer,article):
+            context = dict(article,text=article["text"]+"\n"+article.get("sector_mentions",""))
+            if not issuer_mentioned(issuer,context):
                 continue
         words = title_words(row["title"])
         if mirror(row["url"]):
@@ -122,13 +129,21 @@ def wiki(article, end):
     return rows
 
 
-def exa(article, opposition=False):
+def exa(article, opposition=False, similar=False):
     if not KEYS["EXA_API_KEY"]:
         return []
-    query = article["title"] + (" 한계 반론 우려 위험 반대 전망" if opposition else "")
-    payload = {"query":query, "type":"auto", "numResults":3 if opposition else 5,
-               "excludeDomains":list(BANNED + MIRRORS), "contents":{"text":{"maxCharacters":1600}}}
-    r = requests.post("https://api.exa.ai/search", headers={"x-api-key":KEYS["EXA_API_KEY"]},
+    if similar and not article["url"]:
+        return []
+    endpoint = "findSimilar" if similar else "search"
+    payload = {"category":"news","numResults":3 if opposition or similar else 5,
+               "startPublishedDate":(date.today()-timedelta(days=365)).isoformat()+"T00:00:00Z",
+               "excludeDomains":list(BANNED + MIRRORS),
+               "contents":{"highlights":{"numSentences":3},"text":{"maxCharacters":1600}}}
+    if similar:
+        payload["url"] = article["url"]
+    else:
+        payload.update(type="auto",query=article["title"]+(" 한계 반론 우려 위험 반대 전망" if opposition else ""))
+    r = requests.post("https://api.exa.ai/"+endpoint, headers={"x-api-key":KEYS["EXA_API_KEY"]},
                       json=payload, timeout=4.8, allow_redirects=False)
     r.raise_for_status()
     rows = []
@@ -137,48 +152,47 @@ def exa(article, opposition=False):
             validate(item["url"])
         except ValueError:
             continue
-        if item.get("title") and item.get("text"):
-            row = source(item["url"], item["title"], item["text"], item.get("publishedDate"),
+        highlights = item.get("highlights") or []
+        text = item.get("text") or "\n".join(highlights)
+        if item.get("title") and text:
+            row = source(item["url"], item["title"], text, item.get("publishedDate"),
                          "opposition" if opposition else "cross")
-            row["author"] = item.get("author") or ""
+            row.update(author=item.get("author") or "",highlights=highlights,via="Exa "+endpoint)
             rows.append(row)
     return rows
 
 
-def dart(article):
+def dart(article, end=None):
     if not KEYS["OPENDART_API_KEY"]:
         return []
-    r = requests.get("https://opendart.fss.or.kr/api/list.json", timeout=4, allow_redirects=False,
-                     params={"crtfc_key":KEYS["OPENDART_API_KEY"], "page_count":100,
-                             "bgn_de":(date.today()-timedelta(days=7)).strftime("%Y%m%d")})
-    data = r.json()
-    if data.get("status") != "000":
-        return []
-    rows = []
-    for item in data["list"]:
-        name, report = item["corp_name"], item["report_nm"]
-        if issuer_mentioned(name,article):
-            title = name + " " + report
-            row = source("https://dart.fss.or.kr/dsaf001/main.do?rcpNo="+item["rcept_no"],
-                         title, title, date.fromisoformat(item["rcept_dt"]).isoformat(), "dart")
-            rows.append(dict(row,issuer=name))
-    return rows[:3]
+    return disclosures(article, issuer_mentioned, end or time.monotonic()+5)
 
 
 def research(article):
+    from .alternatives import alternatives, excluded, history, local_filings, sector_context
     end = time.monotonic()+5
-    jobs = [POOL.submit(exa, article), POOL.submit(exa, article, True), POOL.submit(wiki, article, end-.1), POOL.submit(dart, article)]
+    from .alternatives import JOBS
+    hosts = excluded(article)
+    jobs = [POOL.submit(fn,article,hosts,end-.1) for fn in JOBS.values()]
+    jobs += [POOL.submit(wiki, article, end-.1), POOL.submit(dart, article,end-.1)]
     done, pending = wait(jobs, timeout=end-time.monotonic())
     for job in pending:
         job.cancel()
-    rows = {article["url"]:article}
+    rows = [article]
     trace = []
-    for label, job in zip(("Exa 교차 검색", "Exa 반론 검색", "위키백과", "전자공시"), jobs):
+    for label, job in zip((*JOBS, "위키백과", "전자공시"), jobs):
         if job not in done or job.exception():
             trace.append(label + (" 시간 초과" if job in pending else " 연결 실패"))
             continue
-        before = len(rows)
-        for row in job.result():
-            rows.setdefault(row["url"], row)
-        trace.append(f"{label} {len(rows)-before}건")
-    return list(rows.values()), trace
+        found = job.result()
+        if label in JOBS:
+            found = [row for row in found if row["domain"] not in {kept["domain"] for kept in rows}]
+        rows.extend(found)
+        trace.append(f"{label} {len(job.result())}건")
+    dated = history(article,excluded(article))
+    mentioned="\n".join(row["issuer"] for row in sector_context(article))
+    article["sector_mentions"]=mentioned
+    rows.extend(local_filings(article["title"]+"\n"+article["text"]+"\n"+mentioned))
+    rows.extend(dated)
+    trace.append(f"저장 이력 {len(dated)}건")
+    return rows, trace

@@ -6,7 +6,7 @@ import { Cite } from './CitationReader'
 
 const labels:Record<string,string> = {forecast:'전망',benchmark:'성능 지표',primary:'발표 수치'}
 
-function Fact({claim:c,data:d,number,selected}:{claim:Claim;data:Analysis;number:number;selected:boolean}) {
+function Fact({claim:c,data:d,number,selected,filter}:{claim:Claim;data:Analysis;number:number;selected:boolean;filter:number[]}) {
   const [sent,setSent] = useState(false)
   async function dispute() {
     setSent(true)
@@ -26,7 +26,7 @@ function Fact({claim:c,data:d,number,selected}:{claim:Claim;data:Analysis;number
       toast.error('저장하지 못했습니다. 서버 연결을 확인해 주세요.')
     }
   }
-  return <section className="fact" data-highlight={selected} data-verdict={c.verdict}>
+  return <section className="claim fact" data-highlight={selected} data-verdict={c.verdict} hidden={filter.length>0 && !c.evidence_indices.some(index=>filter.includes(index))}>
     <div className="factline">
       <strong>{c.verdict}</strong>주장 {number} / {labels[c.category]}
       <button onClick={dispute} disabled={sent}><Flag/>{sent?'접수됨':'이의 제기'}</button>
@@ -41,11 +41,11 @@ function Fact({claim:c,data:d,number,selected}:{claim:Claim;data:Analysis;number
   </section>
 }
 
-export default function FactTimelinePanel({data:d,selected}:{data:Analysis;selected:number[]}) {
+export default function FactTimelinePanel({data:d,selected,filter}:{data:Analysis;selected:number[];filter:number[]}) {
   const other = d.counter_perspective
   return <aside className="panel">
     <div className="rubric"><h2>주장 검토</h2><small>AI 초안</small></div>
-    {d.claims.length?d.claims.map((c,i)=><Fact key={c.text} data={d} claim={c} number={i+1} selected={selected.includes(i+1)}/>):<p>검토할 수치 주장을 찾지 못했습니다.</p>}
+    {d.claims.length?d.claims.map((c,i)=><Fact key={c.text} data={d} claim={c} number={i+1} selected={selected.includes(i+1)} filter={filter}/>):<p>검토할 수치 주장을 찾지 못했습니다.</p>}
     <section className="chronology">
       <h2>시간순으로 읽기</h2>
       {!d.timeline.length && <p>날짜가 명시된 자료가 없습니다.</p>}

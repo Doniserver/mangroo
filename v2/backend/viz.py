@@ -3,8 +3,9 @@ from collections import Counter
 from datetime import date
 
 from .research import ALIASES, STOP, nouns
+from .financial import profit_loss
 
-VIZ_VERSION = 3
+VIZ_VERSION = 4
 LANES = ["공시·공식", "주요 보도", "배경·위키", "반대·쟁점"]
 CAUSES = ["원화 강세","특허 만료","공급 과잉","설비 투자",*"설비투자 수요 관세 수출 가격 벤치마크 성능 점유율 물가 금융안정 성장 가계부채 경쟁 예산 투자 규제 금리 지원 인상 인하 공급망".split()]
 SECTORS = "반도체 철강 석유화학 배터리 자동차 섬유패션 조선 바이오 디스플레이 건설 기계 그록 코딩 인공지능 기준금리 대출 외환시장 원화".split()
@@ -40,9 +41,7 @@ def audit(sources, claims, removed):
     rows = []
     external = set()
     for i,r in enumerate(sources,1):
-        byline = re.search(r"([가-힣]{2,4})\s*기자(?:\s|[=·,]|$)", r["text"][:650])
-        person = byline[1] if byline and byline[1] not in ("취재","수습","사진","연합뉴스") else ""
-        author = person or r.get("author","")
+        author = r.get("author","")
         if i>1 and r["kind"]!="wiki" and r["domain"]!=sources[0]["domain"]:
             external.add(r["domain"])
         refs = []
@@ -52,8 +51,8 @@ def audit(sources, claims, removed):
             if i==1 or i in c["evidence_indices"] or (same_topic and any(n in r["text"] for n in numbers)):
                 refs.append(j)
         status = {"article":"원문","cross":"비교","opposition":"쟁점","wiki":"배경","dart":"공시"}[r["kind"]]
-        rows.append(dict(reporter_or_org=author or r["domain"], byline_type="기자" if person else "작성자" if author else "매체",
-                         media=r["domain"],tier=r["tier"],date=day(r),title=r["title"],url=r["url"],status=status,claim_refs=refs))
+        rows.append(dict(reporter_or_org=author or r.get("issuer") or r["domain"], byline_type="작성자" if author else "기관" if r.get("issuer") else "매체",
+                         media=r.get("sitename") or r["domain"],tier=r["tier"],date=day(r),title=r["title"],url=r["url"],status=status,claim_refs=refs))
     checked = sum(c["verdict"] in ("사실","대체로 사실","반박됨") and bool(c["evidence_indices"]) for c in claims)
     kpi = dict(total=len(sources)+len(removed), independent=len(external), deduped=len(removed),
                verified_ratio=round(checked/len(claims),4) if claims else 0)
@@ -111,6 +110,9 @@ def relation(sources):
 
 
 def breakdown(sources):
+    for i,r in enumerate(sources,1):
+        if r.get("financials"):
+            return profit_loss(r,i)
     text = sources[0]["text"]
     counts = re.search(r"올해 (\d+)개로 줄었다가 내년에 다시 (\d+)개로",text)
     changed = re.search(r"([가-힣]+)와 ([가-힣]+) 산업 전망도 올해 '([^']+)'에서 '흐림'으로",text)
@@ -181,6 +183,24 @@ def basket(sources,cards):
 def visualize(result, removed):
     sources,claims = result["sources"],result["claims"]
     board = audit(sources,claims,removed)
+    pl = breakdown(sources)
+    annual = []
+    for issuer in result.get("financial_context",[]):
+        years = list(reversed(issuer["years"][:3]))
+        if len(years)<3 or any(metric not in year for year in years for metric in ("매출액","영업이익","당기순이익")):
+            continue
+        previous, current = years[-2], years[-1]
+        steps=[]
+        tree=[]
+        for metric in ("매출액","영업이익","당기순이익"):
+            steps += [(str(year["year"]),year[metric],metric) for year in years]
+            tree.append(dict(category=metric,prev_label=f"{previous[metric]:,}",curr_label=f"{current[metric]:,}",
+                             delta_note=f"{current[metric]-previous[metric]:+,}",children=[
+                                 dict(name=f"{year['year']}년",status=year["currency"],note=year["url"],amount=year[metric]) for year in years]))
+        annual.append(dict(issuer=issuer["issuer"],unit=current["currency"],period=f"{years[0]['year']}–{current['year']}",
+                           url=current["url"],waterfall=[dict(name=name,delta=delta,kind=kind) for name,delta,kind in steps],tree=tree))
+    if annual:
+        pl = dict(pl,annual=annual,issuers=[row["issuer"] for row in annual])
     return dict(warning_poster=poster(sources,claims,board["kpi"]),swimlane=swimlane(sources),
-                relation_sankey=relation(sources),breakdown_pl=breakdown(sources),
+                relation_sankey=relation(sources),breakdown_pl=pl,
                 keyword_basket=basket(sources,result["wiki_cards"]),source_audit=board)

@@ -49,7 +49,7 @@ export function ArticleHeader({data:d}:{data:Analysis}) {
     <div className="meta">
       <span>{a.tier} {tiers[a.tier]}</span>
       <span>{d.claims.some(c=>c.category==='forecast')?'전망·보류':d.claims.some(c=>c.category==='benchmark')?'성능 평가':'사실 진술'}</span>
-      <small>{a.domain}　{a.published_at?.slice(0,10)}</small>
+      <small>{a.sitename||a.domain}　{a.author}　{a.published_at?.slice(0,10)}</small>
       {a.url && <a href={a.url} target="_blank" rel="noreferrer">원문 <ArrowUpRight/></a>}
     </div>
     <h1>{a.title}</h1>

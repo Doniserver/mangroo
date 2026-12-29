@@ -2,11 +2,11 @@ import { useState } from 'react'
 import type { Viz } from '../../api'
 import Chart from './Chart'
 
-export default function SourceAuditBoard({audit,highlight}:{audit:Viz['source_audit'];highlight:(refs:number[])=>void}) {
+export default function SourceAuditBoard({audit,highlight,filter,clear}:{audit:Viz['source_audit'];highlight:(refs:number[])=>void;filter:number[];clear:()=>void}) {
   const [query,setQuery]=useState('')
   const {kpi,rows,buckets,deduped_outlets}=audit
-  const filtered=rows.map((r,i)=>({...r,i})).filter(r=>[r.reporter_or_org,r.media,r.title].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
-  return <aside className="audit-board">
+  const filtered=rows.map((r,i)=>({...r,i})).filter(r=>(!filter.length||filter.includes(r.i+1))&&[r.reporter_or_org,r.media,r.title].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+  return <aside className="audit-board" id="audit">
     <h2>출처 점검</h2>
     <dl className="numbers">
       <div><dt>검토 자료</dt><dd>{kpi.total}</dd></div>
@@ -26,6 +26,7 @@ export default function SourceAuditBoard({audit,highlight}:{audit:Viz['source_au
     {deduped_outlets.length>0 && <small>제외 매체: {deduped_outlets.join(', ')}</small>}
     <p><small>주장 번호는 인용되었거나 같은 주제·수치가 등장하는 자료를 연결합니다. 관련성이 검증을 뜻하지는 않습니다.</small></p>
     <input type="search" aria-label="기자·매체 검색" placeholder="기자, 매체, 제목으로 찾기" value={query} onChange={e=>{setQuery(e.target.value);highlight([])}}/>
+    {filter.length>0 && <button onClick={clear}>차트 선택 {filter.length}건 / 전체 보기</button>}
     <table onMouseLeave={()=>highlight([])}>
       <thead><tr><th>자료</th><th>기자 / 매체와 제목</th><th>구분</th></tr></thead>
       <tbody>{filtered.map(r=><tr key={r.i} onMouseEnter={()=>highlight(r.claim_refs)}
