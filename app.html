@@ -662,7 +662,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
       <button data-analyze-sample="ai_hype" aria-label="AI 모델 성능 경쟁">AI 경쟁</button>
     </div>
     <button id="cmdOpenBtn" aria-label="빠른 명령과 검색">⌘K</button>
-    <button id="settingsOpen" aria-controls="settingsDrawer" aria-label="나의 렌즈 설정" aria-describedby="weekPercent"><i data-lucide="sliders-horizontal" aria-hidden="true"></i><span>나의 렌즈</span><span id="weekPercent"></span></button>
+    <button id="settingsOpen" aria-controls="settingsDrawer" aria-label="내 설정 설정" aria-describedby="weekPercent"><i data-lucide="sliders-horizontal" aria-hidden="true"></i><span>내 설정</span><span id="weekPercent"></span></button>
     <div class="moods" role="group" aria-label="화면 분위기"></div>
     <button id="moodToggleBtn" type="button" title="화면 분위기 전환">종이</button>
   </div>
@@ -692,7 +692,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
         <ul class="ed-bullets" id="summaryBullets" aria-live="polite"></ul>
         <div class="seg" role="group" aria-label="요약 방식">
           <button data-preset="easy">쉽게</button>
-          <button data-preset="five_w">5W</button>
+          <button data-preset="five_w">육하원칙</button>
           <button data-preset="with_counter">반론 포함</button>
         </div>
       </section>
@@ -709,13 +709,13 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
           </details>
         </section>
         <details id="plannerTrace" class="card" hidden>
-          <summary>에이전트 작업 기록</summary>
+          <summary>AI가 확인한 과정</summary>
           <div id="plannerSteps"></div>
         </details>
         <footer class="article-tools">
-          <button id="articleImportant" data-fb="important" hidden><i data-lucide="bookmark" aria-hidden="true"></i>중요</button>
+          <button id="articleImportant" data-fb="important" hidden><i data-lucide="bookmark" aria-hidden="true"></i>중요 표시</button>
           <button id="followChanges" hidden><i data-lucide="rss" aria-hidden="true"></i><span></span></button>
-          <button id="exportBriefing" title="현재 브리핑을 마크다운으로 받기"><i data-lucide="download" aria-hidden="true"></i>오늘의 브리핑.md</button>
+          <button id="exportBriefing" title="현재 브리핑을 마크다운으로 받기"><i data-lucide="download" aria-hidden="true"></i>브리핑 파일 저장</button>
         </footer>
         <p id="analyzeBanner"></p>
       </div>
@@ -728,7 +728,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
       <section id="relatedReading" aria-label="연관 글 · 심층">
         <div id="analyzeGroups"></div>
         <details id="readerStorm"></details>
-        <h2 class="h-s">다음 행선지 · 위키 토끼굴</h2>
+        <h2 class="h-s">용어 더 알아보기</h2>
         <div id="wikiChips" class="chips" role="group" aria-label="위키 배경"></div>
         <div id="readerWiki" tabindex="-1" hidden></div>
       </section>
@@ -761,8 +761,8 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
   <div id="vaultList"></div>
   <button id="vaultMore" class="text-action" hidden>더 보기</button>
 </dialog>
-<dialog id="settingsDrawer" class="drawer" aria-label="나의 렌즈 설정">
-  <form method="dialog" class="drawer-title"><h2>나의 렌즈</h2><button>닫기</button></form>
+<dialog id="settingsDrawer" class="drawer" aria-label="내 설정 설정">
+  <form method="dialog" class="drawer-title"><h2>내 설정</h2><button>닫기</button></form>
   <div class="rail" id="appRail">
     <div id="settingsMoods"></div>
     <div class="card">
@@ -782,15 +782,17 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
     <nav class="chips" aria-label="분석 도구">
       <button class="chip" data-tools="today">오늘의 브리핑</button>
       <button class="chip" data-tools="company">기업 A-Z</button>
-      <button class="chip" data-tools="map">사각지대 지도</button>
-      <button class="chip" data-tools="xray">X-Ray</button>
+      <button class="chip" data-tools="map">연결 지도</button>
+      <button class="chip" data-tools="xray">글 검사</button>
     </nav>
-    <div class="rail-foot">
+    <details class="ui2-present"><summary>발표 도구</summary>
+      <div class="rail-foot">
       <button type="button" class="mini-btn" id="themeBtn" aria-pressed="false" title="야간 전환 (T)"><i data-lucide="moon" aria-hidden="true"></i>야간</button>
       <button type="button" class="mini-btn" id="presenterBtn" aria-pressed="false" title="발표 모드 (P)"><i data-lucide="monitor" aria-hidden="true"></i>발표</button>
       <button type="button" class="mini-btn" id="qrBtn" title="청중 QR 열기 (Q)"><i data-lucide="qr-code" aria-hidden="true"></i>QR</button>
       <button type="button" class="mini-btn" id="resetBtn" title="발표 기본값 복원 (R)"><i data-lucide="rotate-ccw" aria-hidden="true"></i>초기화</button>
     </div>
+    </details>
     <button type="button" class="mini-btn" data-memory><i data-lucide="notebook" aria-hidden="true"></i>나의 기억</button>
     <button class="mobile-only text-action" id="mobCmdBtn">빠른 명령 · 검색</button>
     <div class="rail-sec">출처와 사용량</div>
@@ -925,11 +927,11 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
       <span id="meterCaption">보이는 사건</span>
     </div>
     <nav class="tabbar" role="tablist" aria-label="작업 탭">
-      <button type="button" class="tab-btn" role="tab" data-tab="today" aria-selected="true"><i data-lucide="radar" aria-hidden="true"></i><span class="num">1</span>오늘의 망루</button>
-      <button type="button" class="tab-btn" role="tab" data-tab="company" aria-selected="false"><i data-lucide="building-2" aria-hidden="true"></i><span class="num">2</span>기업·이슈 심층</button>
-      <button type="button" class="tab-btn" role="tab" data-tab="map" aria-selected="false"><i data-lucide="network" aria-hidden="true"></i><span class="num">3</span>관계·연관 키워드 지도</button>
-      <button type="button" class="tab-btn" role="tab" data-tab="analyze" id="tab-analyze" aria-selected="false"><i data-lucide="file-text" aria-hidden="true"></i><span class="num">4</span>기사 3박자 분석</button>
-      <button type="button" class="tab-btn" role="tab" data-tab="xray" aria-selected="false"><i data-lucide="scan-search" aria-hidden="true"></i><span class="num">5</span>즉석 X-Ray · 렌즈 비교</button>
+      <button type="button" class="tab-btn" role="tab" data-tab="today" aria-selected="true"><i data-lucide="radar" aria-hidden="true"></i><span class="num">1</span>오늘의 소식</button>
+      <button type="button" class="tab-btn" role="tab" data-tab="company" aria-selected="false"><i data-lucide="building-2" aria-hidden="true"></i><span class="num">2</span>기업 찾기</button>
+      <button type="button" class="tab-btn" role="tab" data-tab="map" aria-selected="false"><i data-lucide="network" aria-hidden="true"></i><span class="num">3</span>연결 지도</button>
+      <button type="button" class="tab-btn" role="tab" data-tab="analyze" id="tab-analyze" aria-selected="false"><i data-lucide="file-text" aria-hidden="true"></i><span class="num">4</span>기사 분석</button>
+      <button type="button" class="tab-btn" role="tab" data-tab="xray" aria-selected="false"><i data-lucide="scan-search" aria-hidden="true"></i><span class="num">5</span>글 검사</button>
       <div class="snap-meta">
         <span class="small mono" id="snapTimeBadge">스냅샷 확인 중</span>
         <button type="button" class="mini-btn" id="refreshBtn" title="최신 데이터 다시 불러오기">새로고침</button>
@@ -946,7 +948,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
             <p><span class="cite-mark" aria-hidden="true">⌜</span><strong id="vizDelta">—</strong><span>오늘의 변화</span></p>
             <p><span class="cite-mark" aria-hidden="true">⌜</span><strong id="vizCorrections" class="viz-change">—</strong><span>정정</span></p>
             <p><span class="cite-mark" aria-hidden="true">⌜</span><strong id="vizContested">—</strong><span>양면 쟁점</span></p>
-            <p><span class="cite-mark" aria-hidden="true">⌜</span><strong id="vizBlind">—</strong><span>사각지대</span></p>
+            <p><span class="cite-mark" aria-hidden="true">⌜</span><strong id="vizBlind">—</strong><span>놓친 부분</span></p>
           </div>
           <div class="viz-stack" id="vizDomainStack" role="group" aria-label="여섯 분야"></div>
         </section>
@@ -966,7 +968,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
             <button class="chip" data-scope="read_only">읽은 범위 안</button>
             <button class="chip" data-scope="frontier">아직 안 읽은 바깥</button>
           </div>
-          <label>낯섦 조절기 <input id="unfamiliarity" type="range" min="0" max="2" step="1"><output id="hopLabel" for="unfamiliarity"></output></label>
+          <label>새로운 주제 섞기 <input id="unfamiliarity" type="range" min="0" max="2" step="1"><output id="hopLabel" for="unfamiliarity"></output></label>
           <label>요약 <select id="summaryPreset"><option value="brief">3줄 핵심</option><option value="5w">5W</option><option value="audit">감사 대조</option></select></label>
           <button class="mini-btn mobile-memory" data-memory>나의 기억</button>
         </div>
@@ -977,8 +979,8 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
           <button type="button" class="chip" data-filter="primary_fact" aria-pressed="false">1차 사실</button>
           <button type="button" class="chip" data-filter="amendment" aria-pressed="false">정정 Δ</button>
           <button type="button" class="chip" data-filter="contested_core" aria-pressed="false">핵심 쟁점</button>
-          <button type="button" class="chip" data-filter="blindspot" aria-pressed="false">사각지대</button>
-          <label class="noise-toggle"><input type="checkbox" id="showNoiseToggle"> 휘발 잡음 표시</label>
+          <button type="button" class="chip" data-filter="blindspot" aria-pressed="false">놓친 부분</button>
+          <label class="noise-toggle"><input type="checkbox" id="showNoiseToggle"> 금방 지나갈 소식도 보기</label>
         </div>
         <div class="filter-bar" id="todayViews" role="group" aria-label="오늘 화면 전환">
           <button type="button" class="chip" data-today="events" aria-pressed="true">사건</button>
@@ -1044,12 +1046,12 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
         <div class="card" style="padding:12px">
           <div class="map-head">
             <div>
-              <h2 style="margin:0;font:700 15px var(--serif)">관계 · 사각지대 지도</h2>
+              <h2 style="margin:0;font:700 15px var(--serif)">연결 지도</h2>
               <span class="small" id="mapSubtext">노드를 클릭하면 우측 인스펙터에서 원문 근거와 정정 전후를 바로 확인합니다.</span>
             </div>
             <div style="display:flex;gap:6px">
-              <button type="button" class="chip" id="mapModeGraph" aria-pressed="true">밸류체인 · 사각지대 그래프</button>
-              <button type="button" class="chip" id="mapModeScatter" aria-pressed="false">극성 × 근거·논쟁 2D 사분면</button>
+              <button type="button" class="chip" id="mapModeGraph" aria-pressed="true">연결 그림</button>
+              <button type="button" class="chip" id="mapModeScatter" aria-pressed="false">찬반 × 근거 좌표</button>
             </div>
           </div>
         </div>
@@ -1073,7 +1075,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
       <section class="panel" id="panel-xray" role="tabpanel">
         <div class="filter-bar" role="group" aria-label="판독 화면">
           <button type="button" class="chip viz-mode" data-viz-mode="audit" aria-pressed="false">출처 감사</button>
-          <button type="button" class="chip viz-mode" data-viz-mode="xray" aria-pressed="true">즉석 판독</button>
+          <button type="button" class="chip viz-mode" data-viz-mode="xray" aria-pressed="true">검사하기</button>
         </div>
         <div id="vizAudit" class="viz-pane card" hidden>
           <div class="viz-kpis" id="vizAuditKpis"></div>
@@ -1090,12 +1092,12 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
         <div id="vizXrayPane" class="viz-pane">
         <div class="card">
           <div class="card-h">
-            <h2>즉석 원문 X-Ray 판독</h2>
+            <h2>원문 바로 검사</h2>
             <span class="small">URL 또는 기사·공시·루머 텍스트 붙여넣기</span>
           </div>
           <form class="xray-form" id="xrayForm">
             <input class="xray-input" id="xrayInput" type="text" aria-label="즉석 판독할 기사 주소 또는 문장" placeholder="기사·공시 URL 또는 검증할 문장을 입력하고 Enter를 누르세요">
-            <button type="submit" class="btn-primary">즉석 판독</button>
+            <button type="submit" class="btn-primary">검사하기</button>
           </form>
           <div class="filter-bar" style="margin-top:8px">
             <button type="button" class="chip" data-sample="반도체-산업-전망">반도체 산업 전망</button>
@@ -1132,8 +1134,8 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
   <button type="button" data-mob-tab="today" aria-selected="true">브리핑</button>
   <button type="button" data-mob-tab="company" aria-selected="false">기업</button>
   <button type="button" data-mob-tab="map" aria-selected="false">지도</button>
-  <button type="button" data-mob-tab="analyze" aria-selected="false">3박자</button>
-  <button type="button" data-mob-tab="xray" aria-selected="false">X-Ray</button>
+  <button type="button" data-mob-tab="analyze" aria-selected="false">기사 분석</button>
+  <button type="button" data-mob-tab="xray" aria-selected="false">글 검사</button>
 </nav>
 </dialog>
 
@@ -1732,7 +1734,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
       : `현재 브리핑에서 읽은 글 ${events.filter(hasRead).length}건입니다. 읽은 기록과 직접 정한 관심사는 구분합니다.`;
     const share = weeklyShare(recentPerspectives(state.perspectiveReads));
     $("#weekPercent").textContent = share ? `이번 주 ${share.percent}%` : "";
-    $("#settingsOpen").title = share ? `이번 주 같은 시선 ${share.percent}% · 다른 시선 ${100-share.percent}%` : "나의 렌즈 설정 · 이번 주 읽기 기록 없음";
+    $("#settingsOpen").title = share ? `이번 주 같은 시선 ${share.percent}% · 다른 시선 ${100-share.percent}%` : "내 설정 설정 · 이번 주 읽기 기록 없음";
     $("#weekSummary").textContent = share
       ? `같은 시선 ${share.percent}% (${share.same}회) · 다른 시선 ${100-share.percent}% (${share.different}회)`
       : "같은 시선 · 다른 시선 비율 미확인";
@@ -2119,7 +2121,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
     const src = raw.source || "rss";
     const isCorr = Boolean(raw.is_correction);
     const tier = knownTier(raw.authority_tier) || knownTier(raw.badges?.authority_tier) || (src === "dart" || src === "koneps" ? "T1" : src === "rumor_xray" ? "T4" : "T3");
-    const tierLbl = { T1: "T1 공식", T2: "T2 기관", T3: "T3 보도", T4: "T4 비공식" }[tier] || "T3 보도";
+    const tierLbl = { T1: "공식 출처", T2: "기관 자료", T3: "언론 보도", T4: "비공식" }[tier] || "언론 보도";
     const mod = (raw.badges && raw.badges.epistemic_modality) || (isCorr ? "AMENDMENT" : tier === "T1" ? "FACT" : "OPINION_HOLD");
     const modLbl = { FACT: "발표 사실", AMENDMENT: "정정 Δ", PROCEDURE: "절차 진행", OPINION_HOLD: "전망·보류" }[mod] || "전망·보류";
     const measuredPct = raw.match && Number.isFinite(Number(raw.match.calibrated_pct)) ? Number(raw.match.calibrated_pct) : null;
@@ -2596,7 +2598,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
     } else {
       $("#quietText").textContent = `오늘 확인된 1차 사실 ${primaryCount}건 · 정정 ${amendCount}건 · 핵심 양면 쟁점 ${contestedCount}건`;
     }
-    $("#todayStats").textContent = state.showNoise ? `표시 ${list.length}건` : `휘발 잡음 ${hiddenNoise}건 자동 숨김`;
+    $("#todayStats").textContent = state.showNoise ? `표시 ${list.length}건` : `금방 지나갈 소식 ${hiddenNoise}건 숨김`;
 
     $$("#neutralFilters .chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filter === state.filter)));
     $("#showNoiseToggle").checked = Boolean(state.showNoise);
@@ -2641,7 +2643,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
       if (ev.matchMeasured && ev.match && Number.isFinite(Number(ev.match.calibrated_pct))) {
         btn.append(nodeEl("span", { class: "pct" }, String(ev.match.calibrated_pct) + "%"));
       }
-      const analyze = nodeEl("button", { type: "button", class: "mini-btn ev-analyze" }, "3박자 분석");
+      const analyze = nodeEl("button", { type: "button", class: "mini-btn ev-analyze" }, "기사 분석");
       analyze.setAttribute("data-analyze-event", ev.event_id);
       const meta = nodeEl("div", { class: "ev-meta" });
       const bullets = ev.facts && Array.isArray(ev.facts.bullets) ? ev.facts.bullets : [];
@@ -2681,7 +2683,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
     $("#dossierCard").innerHTML = `
       <div class="card-h">
         <h2>${esc(d.corp_name || "선택한 기사")}</h2>
-        <button type="button" class="mini-btn ev-analyze" data-analyze-event="${esc(ev.event_id)}">3박자 분석</button>
+        <button type="button" class="mini-btn ev-analyze" data-analyze-event="${esc(ev.event_id)}">기사 분석</button>
         <span class="small mono">${d.stock_code ? "종목 " + esc(d.stock_code) : ""}</span>
       </div>
       <div class="small">${esc(d.backlog || "")} ${esc(d.recent_amendment || ev.title)}</div>
@@ -2921,11 +2923,11 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
     const omits = (Array.isArray(ex.omissions) && ex.omissions.length ? ex.omissions : (data.missing_fields || []));
 
     $("#xrayResultCard").innerHTML = `
-      <div class="card-h"><h3>X-Ray 영양성분표</h3><span class="badge b-t1">${esc(verdict)}</span></div>
+      <div class="card-h"><h3>글 검사표</h3><span class="badge b-t1">${esc(verdict)}</span></div>
       <dl class="nutr-grid">
-        <div class="nutr-cell"><dt>유통 거리</dt><dd>${esc(hopLbl)} (${ex.provenance_hops}단계)</dd></div>
-        <div class="nutr-cell"><dt>프레이밍 축</dt><dd>${esc(frameLbl)}</dd></div>
-        <div class="nutr-cell"><dt>정보 반감기</dt><dd>${esc(hlLbl)}</dd></div>
+        <div class="nutr-cell"><dt>원문에서 거친 단계</dt><dd>${esc(hopLbl)} (${ex.provenance_hops}단계)</dd></div>
+        <div class="nutr-cell"><dt>바라보는 관점</dt><dd>${esc(frameLbl)}</dd></div>
+        <div class="nutr-cell"><dt>정보 유효 기간</dt><dd>${esc(hlLbl)}</dd></div>
         <div class="nutr-cell"><dt>새 사실 비율</dt><dd>${dupPct == null ? "미측정" : `${Math.max(0, 100 - dupPct)}% 신규 (기존 중복 ${dupPct}%)`}</dd></div>
       </dl>
       ${ex.pragmatic_warning ? `<div class="tag warn" style="margin-top:8px;display:inline-block">화용 경고 · ${esc(ex.pragmatic_warning)}</div>` : ""}
@@ -3126,7 +3128,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
   function buildCommandItems() {
     const items = [
       { id: "reader-vault", kind: "읽기", title: "수집함에서 기사 찾기", run: openVault },
-      { id: "reader-map", kind: "도구", title: "관계 · 사각지대 지도", run: () => openTools("map") },
+      { id: "reader-map", kind: "도구", title: "연결 지도", run: () => openTools("map") },
       { id: "reader-settings", kind: "보기", title: "설정과 프로필", run: openSettings },
       { id: "act-collect-core", kind: "명령", title: "1차 출처 재수집 (오프라인/코어)", run: () => runDemoAction("/api/collect", { offline: true }, "코어 수집을 완료했습니다.") },
       { id: "act-collect-all", kind: "명령", title: "전체 출처 수집 (sources=all)", run: () => runDemoAction("/api/collect?sources=all", { offline: true }, "전체 레지스트리 수집을 완료했습니다.") },
@@ -3195,6 +3197,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
   }
 
   function resetDemo() {
+    if (!window.confirm("읽은 기록과 설정을 발표 기본값으로 되돌릴까요?")) return;
     state = { ...freshState(), profile: state.profile, pending_ops: state.pending_ops,
       localRead: state.localRead, feedback: state.feedback, muted: state.muted };
     syncLegacyFromProfile();
@@ -4515,8 +4518,8 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
 
   function tierBadge(tier) {
     const known = knownTier(tier);
-    const labels = {T1:"공식", T2:"기관", T3:"보도", T4:"비공식"};
-    return nodeEl("span", {class:"pill badge b-stance"}, known ? known + " " + labels[known] : "등급 미상");
+    const labels = {T1:"공식 출처", T2:"기관 자료", T3:"언론 보도", T4:"비공식"};
+    return nodeEl("span", {class:"pill badge b-stance"}, known ? labels[known] : "등급 미상");
   }
 
   function appendLinkRow(host, url, label, tier, extra) {
@@ -4570,10 +4573,17 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
     if (host && button.parentNode !== host) host.prepend(button);
   }
 
+  // 개선판: 폴더 화면이 저장한 기사를 다시 열고, 지금 읽는 기사를 알 수 있게 한다
+  window.mangrooVault = {
+    open: (item) => runAnalyze({ eventId:item.event_id, item }),
+    current: () => readerEventId ? events.find((ev) => ev.event_id === readerEventId) ||
+      { event_id:readerEventId, title:$("#articleTitle").textContent } : null
+  };
+
   function openVault() {
     closeDrawers();
     $("#vaultDrawer").showModal();
-    $("#vaultSearch").focus();
+    if (window.matchMedia("(min-width:900px)").matches) $("#vaultSearch").focus();  // 휴대폰에서는 키보드가 화면을 가린다
     loadVault();
   }
 
@@ -4613,6 +4623,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
       entry.append(nodeEl("small", null, [item.source_name || item.source, item.valid_at?.slice(0,10), item.is_correction ? "정정" : ""].filter(Boolean).join("  ")),
         nodeEl("strong", null, item.title));
       entry.addEventListener("click", () => runAnalyze({ eventId:item.event_id, item }));
+      entry.vaultItem = item;  // 개선판: 폴더에 담을 때 쓴다
       list.append(entry);
     });
     more.textContent = "더 보기";
@@ -5425,8 +5436,8 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
     const cached = readerReport(stormPack.items,readerEventId,storm.slug)
       || readerReport((snapPack.storm_dossiers || []).map(normalizeStorm).filter(Boolean),readerEventId,storm.slug);
     const slug = cached?.slug || (storm.storm_available === true && canPostAnalyze() && storm.slug);
-    const reportTitle = report => report.mode === "tier0" || report.model_status === "unavailable" ? "원장 인용본 · 모델 보고서 미작성" : "STORM 심층 보고서 · 저장본";
-    const summary = nodeEl("summary",null,cached ? reportTitle(cached) + " · " + stormText(cached.topic) : "STORM 심층 보고서");
+    const reportTitle = report => report.mode === "tier0" || report.model_status === "unavailable" ? "원장 인용본 · 모델 보고서 미작성" : "심층 보고서 · 저장본";
+    const summary = nodeEl("summary",null,cached ? reportTitle(cached) + " · " + stormText(cached.topic) : "심층 보고서");
     slot.replaceChildren(summary);
     if (slug) summary.dataset.stormTopic = slug;
     const showReport = () => {
@@ -5462,7 +5473,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
           slot.append($("#stormDesk"));
           adoptStorm([report,...stormPack.items.filter((item) => item.slug !== report.slug)],res.budget,"live");
           const fresh = res.storm_executed && res.storm_status === "ok" && report.mode === "storm" && report.model_status !== "unavailable";
-          summary.textContent = `${fresh ? "STORM 심층 보고서 · 새로 작성" : reportTitle(report)} · ${stormText(report.topic)}`;
+          summary.textContent = `${fresh ? "심층 보고서 · 새로 작성" : reportTitle(report)} · ${stormText(report.topic)}`;
           $("#stormStatus").textContent = fresh ? "이번 요청에서 작성한 보고서입니다." : reportTitle(report);
           message.textContent = fresh ? "STORM 보고서를 작성했습니다."
             : `STORM 미실행 (${res.storm_status || "상태 미확인"}). ${report.mode === "tier0" ? "수집한 자료의 인용본입니다." : "저장본입니다."}`;
@@ -6489,6 +6500,488 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
     } else $("#articleTitle").textContent = "저장된 기사가 없습니다.";
   });
   flushOps();
+})();
+</script>
+<!-- 개선판(ui-v2): 팀원의 종이색·명조·벽돌색은 그대로 두고 길 찾기와 버튼만 손본다. 이 블록을 지우면 덧붙인 화면이 사라진다. -->
+<style id="ui-v2">
+body.ui-v2 :is(.reader-bar button,.article-tools button,.drawer-title button,.seg button,.chip,.mini-btn,.tab-btn,.text-action,.samples button,.btn-primary,details>summary){min-height:44px}
+body.ui-v2 :is(.reader-bar button,.drawer-title button){min-width:44px;justify-content:center}
+body.ui-v2 #moodToggleBtn{min-width:44px;min-height:44px}
+body.ui-v2 details>summary{display:flex;align-items:center;gap:6px}
+body.ui-v2 details>summary::before{content:"▸"}
+body.ui-v2 details[open]>summary::before{content:"▾"}
+body.ui-v2 .seg button:disabled{text-decoration:none;opacity:.55}
+body.ui-v2 .viz-chart:has(.viz-scroll),body.ui-v2 #vizTimeline:has(.viz-scroll){height:auto!important;min-height:0}
+body.ui-v2 .pwa-hint{display:none}
+body.ui-v2 .seg button:disabled::after{content:" 없음";font-size:11px}
+body.ui-v2 button:active:not(:disabled){transform:scale(.97)}
+body.ui-v2 .article-tools{flex-wrap:wrap}
+body.ui-v2 .article-tools button{border:1px solid var(--line);border-radius:12px;padding-inline:14px;background:var(--surface)}
+body.ui-v2 .article-tools button[hidden]{display:none}
+.ui2-jump{display:flex;gap:8px;margin:12px 0}
+.ui2-jump button,.ui2-help button,.ui2-row,.ui2-again{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:999px;min-height:44px;padding:0 16px;cursor:pointer}
+.ui2-help{margin:12px 0;padding:14px 16px;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:12px;background:var(--surface)}
+.ui2-help p{margin:0 0 10px;font-size:15px;line-height:1.6}
+.ui2-guide{margin:4px 0 14px;font-size:14px;color:var(--ink2)}
+.ui2-sheet{width:100%;max-width:520px;margin:auto auto 0;border:0;border-radius:20px 20px 0 0;background:var(--surface);color:var(--ink);padding:18px 16px calc(84px + env(safe-area-inset-bottom))}
+.ui2-sheet h2{margin:0 0 12px;font:700 20px var(--serif)}
+.ui2-sheet[open]{animation:ui2-up .22s ease-out}
+.ui2-sheet::backdrop{background:rgba(30,24,18,.35)}
+@keyframes ui2-up{from{transform:translateY(24px);opacity:0}}
+.ui2-row{display:block;width:100%;border-radius:14px;text-align:left;padding:12px 16px;margin:0 0 8px}
+.ui2-row b{display:block;font-size:16px}
+.ui2-row span{font-size:13px;color:var(--ink2)}
+.ui2-nav{display:none}
+@media (max-width:899px){
+  .ui2-nav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;z-index:30;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  .ui2-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;border:0;background:none;font:inherit;font-size:12px;line-height:1.2;color:var(--ink2);cursor:pointer}
+  .ui2-nav button[aria-current="page"]{color:var(--teal);font-weight:700}
+  .ui2-nav svg{width:22px;height:22px}
+  body>.ui2-nav::after{content:"";position:absolute;top:100%;left:0;right:0;height:120px;background:var(--surface)}
+  body.ui-v2{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  body.ui-v2 dialog.drawer:not(#toolsDrawer){padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  body.ui-v2 :is(#vaultOpen,#settingsOpen){display:none}
+}
+@media (prefers-reduced-motion:reduce){.ui2-sheet[open]{animation:none}body.ui-v2 button:active{transform:none}}
+</style>
+<script>
+(function () {
+  "use strict";
+  if (document.body.classList.contains("ui-v2")) return;   // 두 번 붙지 않게 한다
+  document.body.classList.add("ui-v2");
+  const $ = (s) => document.querySelector(s);
+  const make = (tag, attrs, ...kids) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) key === "text" ? node.textContent = value : node.setAttribute(key, value);
+    node.append(...kids);
+    return node;
+  };
+
+  // 아이콘 라이브러리가 연결돼 있지 않아 빈칸이던 자리를 직접 그린 선 그림으로 채운다.
+  const ICONS = {
+    inbox: "M4 13l3-8h10l3 8v6H4zM4 13h5l1 3h4l1-3h5", link: "M10 14l4-4M9 8l2-2a4 4 0 016 6l-2 2M15 16l-2 2a4 4 0 01-6-6l2-2",
+    "corner-down-left": "M19 5v7a3 3 0 01-3 3H5M9 11l-4 4 4 4", "sliders-horizontal": "M4 7h9M17 7h3M13 5v4M4 17h3M11 17h9M11 15v4",
+    bookmark: "M6 4h12v16l-6-4-6 4z", rss: "M5 11a8 8 0 018 8M5 5a14 14 0 0114 14M6 18h.01", download: "M12 4v11M7 11l5 5 5-5M5 20h14",
+    moon: "M19 14A8 8 0 0110 5a8 8 0 109 9z", monitor: "M3 5h18v11H3zM9 20h6M12 16v4", "qr-code": "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 17v3h-3",
+    "rotate-ccw": "M4 12a8 8 0 103-6M4 4v5h5", notebook: "M6 3h12v18H6zM9 3v18M12 8h3M12 12h3", radar: "M12 12l6-6M12 3a9 9 0 109 9M12 8a4 4 0 104 4",
+    "building-2": "M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3", network: "M12 4v5M12 9l-6 8M12 9l6 8M10 4h4M4 19h4M16 19h4",
+    "file-text": "M6 3h9l4 4v14H6zM9 11h7M9 15h7", "scan-search": "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M14 14l3 3M11 14a3 3 0 100-6 3 3 0 000 6z",
+    search: "M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l4 4", read: "M4 5h6a2 2 0 012 2v13a2 2 0 00-2-2H4zM20 5h-6a2 2 0 00-2 2v13a2 2 0 012-2h6z"
+  };
+  const svg = (name) => {
+    const NS = "http://www.w3.org/2000/svg", root = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+    const attrs = { viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" };
+    for (const key in attrs) root.setAttribute(key, attrs[key]);
+    path.setAttribute("d", ICONS[name] || ICONS.search);
+    root.append(path);
+    return root;
+  };
+  const paintIcons = () => document.querySelectorAll("i[data-lucide]").forEach((i) => i.replaceWith(svg(i.dataset.lucide)));
+  paintIcons();
+  new MutationObserver(paintIcons).observe(document.body, { childList: true, subtree: true });
+
+  const closeAll = () => document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  const tool = (name) => { closeAll(); $('#settingsDrawer [data-tools="' + name + '"]').click(); };
+
+  // 도구: 무엇을 하는지로 고른다.
+  const sheet = make("dialog", { class: "ui2-sheet", "aria-labelledby": "ui2SheetTitle" }, make("h2", { id: "ui2SheetTitle", text: "무엇을 해 볼까요?" }));
+  for (const [name, title, text] of [["company", "기업 찾기", "한 회사의 소식을 시간 순서로 봐요"], ["map", "연결 지도", "소식끼리 어떻게 이어지는지 봐요"], ["xray", "글 검사", "주소나 글을 넣어 어디서 온 말인지 확인해요"]]) {
+    const row = make("button", { type: "button", class: "ui2-row" }, make("b", { text: title }), make("span", { text }));
+    row.addEventListener("click", () => tool(name));
+    sheet.append(row);
+  }
+  sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); });
+  document.body.append(sheet);
+
+  const TABS = [["read", "읽기", "read"], ["vault", "수집함", "inbox"], ["today", "브리핑", "radar"], ["tools", "도구", "scan-search"], ["set", "설정", "sliders-horizontal"]];
+  const GO = {
+    read: () => { closeAll(); window.scrollTo(0, 0); },
+    vault: () => { closeAll(); $("#vaultOpen").click(); },
+    today: () => tool("today"),
+    tools: () => { closeAll(); sheet.showModal(); },
+    set: () => { closeAll(); $("#settingsOpen").click(); }
+  };
+  const nav = (current) => {
+    const bar = make("nav", { class: "ui2-nav", "aria-label": "주요 화면" });
+    for (const [id, label, icon] of TABS) {
+      const button = make("button", { type: "button" }, svg(icon), make("span", { text: label }));
+      if (id === current) button.setAttribute("aria-current", "page");
+      button.addEventListener("click", GO[id]);
+      bar.append(button);
+    }
+    return bar;
+  };
+  document.body.append(nav("read"));
+  $("#vaultDrawer").append(nav("vault"));
+  $("#settingsDrawer").append(nav("set"));
+  sheet.append(nav("tools"));
+  $("#toolsDrawer").append(nav("today"));
+
+  // 첫 방문 한 번만 사용법을 보여 주고, 설정에서 다시 볼 수 있다.
+  const KEY = "mangroo.ui2.help";
+  const help = make("aside", { class: "ui2-help", "aria-label": "사용법" },
+    make("p", { text: "위 칸에 기사 주소나 글을 붙여 넣으면 요약과 근거를 정리해 드려요. 저장된 글은 아래 ‘수집함’에서 고를 수 있어요." }));
+  const ok = make("button", { type: "button", text: "알겠어요" });
+  ok.addEventListener("click", () => { help.hidden = true; try { localStorage.setItem(KEY, "1"); } catch (e) {} });
+  help.append(ok);
+  try { help.hidden = localStorage.getItem(KEY) === "1"; } catch (e) {}
+
+  const jump = make("nav", { class: "ui2-jump", "aria-label": "이 글에서 바로가기" });
+  for (const [label, target] of [["요약", "#articleEditorial"], ["원문", "#articleBody"], ["팩트체크", "#factHeading"]]) {
+    const button = make("button", { type: "button", text: label });
+    button.addEventListener("click", () => {
+      const node = $(target);
+      if (node && node.getClientRects().length) window.scrollTo(0, node.getBoundingClientRect().top + window.scrollY - 76);
+    });
+    jump.append(button);
+  }
+  $("#articleTitle").closest("header").append(jump);
+  $("#articleReader .article-sheet").prepend(help);
+
+  const again = make("button", { type: "button", class: "ui2-again", text: "사용법 다시 보기" });
+  again.addEventListener("click", () => { help.hidden = false; GO.read(); });
+  $("#appRail").prepend(again);
+
+  for (const [panel, text] of [["today", "새로 달라진 소식을 모아 보여 줘요."], ["company", "회사를 고르면 흐름을 시간 순서로 보여 줘요."], ["map", "점을 누르면 근거와 고친 내용을 볼 수 있어요."], ["xray", "주소나 글을 넣으면 어디서 온 말인지 확인해요."]]) {
+    const host = document.getElementById("panel-" + panel);
+    if (host) host.prepend(make("p", { class: "ui2-guide", text }));
+  }
+})();
+</script>
+<style id="ui-v3">
+/* 간소화: 기능은 그대로 두고 자주 안 쓰는 것을 접는다 */
+.ui3-fold{margin:10px 0;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.ui3-fold>summary{min-height:48px;padding:0 14px;font-weight:700;font-size:15px;cursor:pointer;list-style:none}
+.ui3-fold>summary::-webkit-details-marker{display:none}
+body.ui-v2 .ui3-fold>summary::before{content:none}
+.ui3-fold>summary::after{content:"⌄";margin-left:auto;color:var(--ink2)}
+.ui3-fold[open]>summary::after{content:"⌃"}
+.ui3-body{padding:0 12px 12px}
+.ui3-body>:first-child{margin-top:0}
+.ui3-body .h-s{margin:20px 0 8px}
+.ui3-body>.h-s:first-child{margin-top:0}
+.ui3-actions{display:flex;gap:8px;align-items:flex-start;margin:10px 0}
+.ui3-actions .ui3-more{margin:0;min-width:56px}
+.ui3-actions .ui3-more[open]{flex:1}
+.ui3-actions .ui3-more:not([open])>summary::after{content:none}
+.ui3-actions .ui3-more:not([open])>summary{justify-content:center}
+.ui4-file{flex:1;min-height:50px;font:inherit;font-weight:700;font-size:15px;color:var(--teal);background:var(--surface);border:1px solid var(--line);border-radius:14px;cursor:pointer}
+.ui4-file[hidden]{display:none}
+@media (max-width:899px){
+  body.ui-v3 #articleTitle{font-size:24px;line-height:1.4}
+  body.ui-v3 #articleMeta .pill{background:none;border:0;padding:0}
+  body.ui-v3 #summaryBullets button,body.ui-v3 #summaryBullets .term{text-decoration:none;border-bottom:0}
+  body.ui-v3 #analyzeBanner{font-size:13px}
+}
+/* 수집함 폴더 */
+.ui4-folders{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}
+.ui4-folders button{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 14px;font:inherit;font-size:15px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;text-align:left;cursor:pointer}
+.ui4-folders b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ui4-folders small{color:var(--ink2)}
+.ui4-folders .ui4-new{justify-content:center;border-style:dashed;color:var(--ink2)}
+.ui4-head{display:flex;align-items:center;gap:8px;margin:8px 0}
+.ui4-head h3{flex:1;margin:0;font:700 17px var(--serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ui4-link,.ui4-bar button{min-height:44px;font:inherit;font-size:14px;color:var(--teal);background:none;border:0;padding:0 8px;cursor:pointer}
+.ui4-bar{position:sticky;bottom:8px;z-index:2;margin:8px 0}
+.ui4-bar button,.ui4-go{width:100%;min-height:48px;background:var(--teal);color:#fff;border:0;border-radius:14px;font-weight:700}
+.ui4-bar button:disabled{opacity:.5}
+body .ui4-selecting .vault-entry{position:relative;padding-left:40px}
+.ui4-selecting .vault-entry::before{content:"○";position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:20px;color:var(--ink2)}
+.ui4-selecting .vault-entry[aria-pressed="true"]::before{content:"●";color:var(--teal)}
+.ui4-view>:is(#vaultStatus,#vaultList,#vaultMore,.ui3-fold,#vaultSearch,.ui4-folders,.ui4-all),.ui4-searching>.ui4-folders{display:none}
+.ui4-input{width:100%;min-height:48px;padding:0 12px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;margin:4px 0 8px}
+.ui4-sheet{z-index:40;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+.ui2-jump,body.ui-v2 #moodToggleBtn{display:none}
+.seg:not(:has(button:not(:disabled)~button:not(:disabled))){display:none}
+body.ui-v2 .seg button:disabled{display:none}
+body:not(.ui3-dispute) [data-dispute]{display:none}
+.ui3-dispute-toggle{min-height:44px;background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--ink2);text-decoration:underline;cursor:pointer}
+@media (max-width:899px){
+  body.ui-v2 #toolsDrawer .mob-nav,body.ui-v2 #toolsDrawer .live-meter,body.ui-v2 #toolsDrawer .drawer-title button,body.ui-v2 #settingsDrawer nav[aria-label="분석 도구"]{display:none}
+  body.ui-v2 #toolsDrawer{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  body.ui-v2 #eventRows .ev-row{display:flex;flex-direction:column;align-items:stretch;padding-bottom:10px}
+  body.ui-v2 #eventRows .ev-row-btn{width:100%;flex-wrap:wrap;text-align:left}
+  body.ui-v2 #eventRows .ev-meta{padding-inline:12px}
+  body.ui-v2 #eventRows .ev-brief{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  body.ui-v2 #eventRows .ev-analyze{order:3;align-self:flex-end;margin:6px 12px 0 0}
+  body.ui-v2 #vizTimeline .viz-scroll{overflow-x:hidden}
+  body.ui-v2 #vizTimeline .viz-scroll button{display:block;width:100%;white-space:normal;text-align:left;margin:0 0 6px}
+  body.ui-v2 #panel-today .viz-kpis{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0}
+  body.ui-v2 #panel-today .viz-kpis p{display:flex;align-items:baseline;gap:5px;margin:0}
+  body.ui-v2 #panel-today .viz-kpis strong{font-size:18px}
+  body.ui-v2 #panel-today .viz-kpis .cite-mark{display:none}
+}
+</style>
+<script>
+(function () {
+  "use strict";
+  if (document.body.classList.contains("ui-v3")) return;
+  document.body.classList.add("ui-v3");
+  const $ = (s) => document.querySelector(s);
+  // 첫 번째 대상이 있던 자리에 접는 칸을 만들고 대상들을 옮긴다. 노드를 옮길 뿐이라 기존 동작은 그대로다.
+  const fold = (label, targets, place) => {
+    const nodes = targets.map((t) => typeof t === "string" ? $(t) : t).filter(Boolean);
+    if (!nodes.length) return null;
+    const box = document.createElement("details"), title = document.createElement("summary"), body = document.createElement("div");
+    box.className = "ui3-fold"; body.className = "ui3-body"; title.textContent = label; box.append(title, body);
+    if (place) place(box); else nodes[0].before(box);
+    body.append(...nodes);
+    return box;
+  };
+
+  // 읽기: 요약만 펼쳐 두고, 근거는 한 칸에 모은다
+  const evidence = fold("근거와 원문 보기", [$("#articleBody")?.previousElementSibling, "#articleBody",
+    "#factHeading", "#analyzeClaims", "#chronology", "#relatedReading", "#plannerTrace"]);
+  const more = fold("⋯", [".article-tools"]);
+  if (more) {
+    more.classList.add("ui3-more");
+    more.querySelector("summary").setAttribute("aria-label", "더 보기: 중요 표시, 팔로우, 내보내기");
+    const actions = document.createElement("div");
+    actions.className = "ui3-actions";
+    more.before(actions);
+    actions.append(more);
+  }
+  if (evidence) {
+    const toggle = document.createElement("button");
+    toggle.type = "button"; toggle.className = "ui3-dispute-toggle"; toggle.textContent = "판정이 틀렸다면 이의 제기하기";
+    toggle.addEventListener("click", () => {
+      const on = document.body.classList.toggle("ui3-dispute");
+      toggle.textContent = on ? "이의 제기 단추 숨기기" : "판정이 틀렸다면 이의 제기하기";
+    });
+    $("#analyzeClaims")?.after(toggle);
+  }
+  // 문장 번호를 누르면 접힌 칸을 먼저 연다
+  document.addEventListener("click", (e) => {
+    if (e.target.closest(".claim-jump") && evidence) evidence.open = true;
+  }, true);
+
+  // 브리핑: 숫자 한 줄과 소식 목록만 보이고, 거르는 것은 한 칸에
+  const today = $("#panel-today");
+  if (today) fold("필터 · 보기 설정", ['#panel-today [aria-label="오늘 화면"]', "#vizDomainStack", "#quietBanner", "#readBoundary", "#boundaryNote", "#neutralFilters"],
+    (box) => $("#vizBriefing").before(box));
+  fold("보고서 받기", ["#stormArticle .profile-actions"]);
+  fold("예시로 해보기", [$("#vizXrayPane [data-sample]")?.parentElement]);
+
+  // 이미 접히던 칸도 같은 모양으로
+  for (const node of [$("#plannerTrace"), $("#appRail .ui2-present")]) node?.classList.add("ui3-fold");
+
+  // 수집함
+  fold("분야로 좁히기", ["#domainChips", "#deskChips", '#vaultDrawer .text-action[data-tools="today"]'],
+    (box) => $("#vaultMore").after(box));
+  fold("예시 · 저장한 분석", ["#mobileSamples", "#analysisHistory"], (box) => $("#vaultMore").after(box));
+
+  // 설정: 네 묶음
+  const rail = $("#appRail");
+  if (rail) {
+    const section = (text) => [...rail.querySelectorAll(".rail-sec")].find((n) => n.textContent.trim() === text);
+    const present = rail.querySelector(".ui2-present"), memory = rail.querySelector("[data-memory]");
+    const week = rail.querySelector("#weekSummary")?.closest(".card");
+    const choices = rail.querySelector("#profileChoices")?.parentElement, history = rail.querySelector("#profileHistory")?.parentElement;
+    const before = (box) => present ? present.before(box) : rail.append(box);
+    fold("읽기 취향", [section("목표 렌즈"), "#lensList", section("읽는 사람"), "#deskSwitches", "#readerProfile", "#settingsMoods"], before);
+    fold("내 기록", [week, choices, history, memory], before);
+    fold("출처와 새로고침", [section("출처와 사용량"), "#healthStatus", "#llmMeter", "#statusPill", "#sourceDrawer", "#mobRefreshBtn"], before);
+  }
+
+  // 선택한 소식의 평가 단추는 한 칸에. 새로 그려질 때마다 다시 접는다.
+  const inspector = $("#inspectorBody");
+  if (inspector) new MutationObserver(() => {
+    const row = inspector.querySelector(".fb-row");
+    if (row && !row.closest(".ui3-fold")) fold("⋯ 이 소식 평가", [row]);
+  }).observe(inspector, { childList: true, subtree: true });
+
+  // 도구 화면: 제목을 지금 화면 이름으로, 아래 메뉴는 한 벌만
+  const NAMES = { today: "브리핑", company: "기업 찾기", map: "연결 지도", xray: "글 검사", analyze: "기사 분석" };
+  const drawer = $("#toolsDrawer"), heading = drawer?.querySelector(".drawer-title h2"), bar = drawer?.querySelector(".ui2-nav");
+  const sync = () => {
+    const tab = drawer.querySelector('.tab-btn[aria-selected="true"]')?.dataset.tab || "today";
+    if (heading) heading.textContent = NAMES[tab] || "브리핑";
+    bar?.querySelectorAll("button").forEach((b) => {
+      const on = b.textContent === (tab === "today" ? "브리핑" : "도구");
+      on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+    });
+  };
+  if (drawer) { new MutationObserver(sync).observe(drawer.querySelector(".tabbar"), { subtree: true, attributes: true, attributeFilter: ["aria-selected"] }); sync(); }
+})();
+</script>
+<script>
+// 개선판(ui-v4): 수집함 폴더. 폴더와 담은 기사는 이 기기의 localStorage 에만 둔다.
+(function () {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const api = window.mangrooVault;
+  const list = $("#vaultList"), search = $("#vaultSearch"), dialog = $("#vaultDrawer");
+  if (!api || !list || !search || !dialog) return;
+  const root = list.parentElement, KEY = "mangroo.folders.v1";
+  const make = (tag, attrs, ...kids) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) k === "text" ? node.textContent = v : node.setAttribute(k, v);
+    node.append(...kids);
+    return node;
+  };
+  const button = (text, attrs, onClick) => {
+    const node = make("button", { type: "button", text, ...attrs });
+    node.addEventListener("click", onClick);
+    return node;
+  };
+
+  let folders = [];
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (Array.isArray(saved)) folders = saved.filter((f) => f && f.id && f.name && Array.isArray(f.items));
+  } catch (e) {}
+  let openId = null, selecting = false, renaming = false, confirming = false;
+  const picked = new Map();
+
+  const tiles = make("div", { class: "ui4-folders", "aria-label": "내 폴더" });
+  const allHead = make("div", { class: "ui4-head ui4-all" }, make("h3", { text: "모든 기사" }));
+  const selectAll = button("정리", { class: "ui4-link" }, () => setSelecting(!selecting));
+  allHead.append(selectAll);
+  const view = make("section", { class: "ui4-folder", "aria-label": "폴더" });
+  const pickBar = make("div", { class: "ui4-bar" });
+  const pickButton = button("", {}, () => openSheet([...picked.values()], () => setSelecting(false)));
+  pickBar.append(pickButton);
+  search.after(tiles, allHead, view);
+  list.after(pickBar);
+
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(folders)); } catch (e) {} };
+  const folderOf = (id) => folders.find((f) => f.items.some((i) => i.event_id === id));
+  // 한 기사는 폴더 하나에만 둔다. target 이 없으면 빼기만 한다.
+  const place = (items, target) => {
+    const ids = new Set(items.map((i) => i.event_id));
+    for (const f of folders) f.items = f.items.filter((i) => !ids.has(i.event_id));
+    if (target) target.items.push(...items);
+    save(); render();
+  };
+  const addFolder = (name) => {
+    const found = folders.find((f) => f.name === name);
+    if (found) return found;
+    const folder = { id: "f" + Date.now().toString(36), name, items: [] };
+    folders.push(folder); save();
+    return folder;
+  };
+
+  // 폴더 고르기 창. items 가 비면 새 폴더 만들기만 한다.
+  const sheet = make("dialog", { class: "ui2-sheet ui4-sheet", "aria-labelledby": "ui4SheetTitle" });
+  document.body.append(sheet);
+  sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); });
+  function openSheet(items, done) {
+    const finish = (folder) => { if (items.length) place(items, folder); else render(); sheet.close(); done && done(); };
+    const title = make("h2", { id: "ui4SheetTitle", text: items.length ? "어느 폴더에 담을까요?" : "새 폴더" });
+    const input = make("input", { class: "ui4-input", maxlength: "20", placeholder: "새 폴더 이름", "aria-label": "새 폴더 이름" });
+    const form = make("form", {}, input, make("button", { type: "submit", class: "ui4-go", text: items.length ? "새 폴더 만들어 담기" : "만들기" }));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (name) finish(addFolder(name)); else input.focus();
+    });
+    const rows = items.length ? folders.map((f) => button(f.name, { class: "ui2-row" }, () => finish(f))) : [];
+    if (items.some((i) => folderOf(i.event_id))) rows.push(button("폴더에서 빼기", { class: "ui2-row" }, () => finish(null)));
+    sheet.replaceChildren(title, ...rows, form, button("취소", { class: "ui4-link" }, () => sheet.close()));
+    sheet.showModal();
+  }
+
+  const entry = (item) => {
+    const node = make("button", { type: "button", class: "vault-entry" },
+      make("small", { text: [item.source_name || item.source, (item.valid_at || "").slice(0, 10), item.is_correction ? "정정" : ""].filter(Boolean).join("  ") }),
+      make("strong", { text: item.title }));
+    node.vaultItem = item;
+    node.addEventListener("click", () => selecting ? toggle(node) : api.open(item));
+    return node;
+  };
+  const toggle = (node) => {
+    const item = node.vaultItem;
+    picked.has(item.event_id) ? picked.delete(item.event_id) : picked.set(item.event_id, item);
+    node.setAttribute("aria-pressed", String(picked.has(item.event_id)));
+    paintPick();
+  };
+  const paintPick = () => {
+    pickBar.hidden = !selecting;
+    pickButton.disabled = !picked.size;
+    pickButton.textContent = picked.size ? picked.size + "건 폴더에 담기" : "담을 기사를 고르세요";
+    selectAll.textContent = selecting ? "완료" : "정리";
+  };
+  function setSelecting(on) {
+    selecting = on; picked.clear();
+    root.querySelectorAll(".vault-entry[aria-pressed]").forEach((n) => n.removeAttribute("aria-pressed"));
+    render();
+  }
+  // 정리 중에는 누르면 열지 않고 고른다
+  list.addEventListener("click", (e) => {
+    const node = e.target.closest(".vault-entry");
+    if (!selecting || !node || !node.vaultItem) return;
+    e.stopPropagation();
+    toggle(node);
+  }, true);
+
+  const show = (id) => { openId = id; renaming = confirming = false; setSelecting(false); };
+
+  function render() {
+    const folder = folders.find((f) => f.id === openId);
+    if (!folder) openId = null;
+    root.classList.toggle("ui4-view", Boolean(folder));
+    root.classList.toggle("ui4-selecting", selecting);
+    root.classList.toggle("ui4-searching", Boolean(search.value.trim()));
+    tiles.replaceChildren(...folders.map((f) => {
+      const tile = button("", {}, () => show(f.id));
+      tile.append("📁", make("b", { text: f.name }), make("small", { text: String(f.items.length) }));
+      return tile;
+    }), button("＋ 새 폴더", { class: "ui4-new" }, () => openSheet([])));
+
+    // 폴더 안에서는 고른 기사를 담는 단추를 폴더 화면 아래에 둔다
+    if (folder) view.after(pickBar); else list.after(pickBar);
+    view.hidden = !folder;
+    view.replaceChildren();
+    paintPick();
+    if (!folder) return;
+
+    const head = make("div", { class: "ui4-head" }, button("‹ 수집함", { class: "ui4-link" }, () => show(null)));
+    if (renaming) {
+      const input = make("input", { class: "ui4-input", maxlength: "20", "aria-label": "폴더 이름" });
+      input.value = folder.name;
+      const form = make("form", { class: "ui4-head" }, input, make("button", { type: "submit", class: "ui4-link", text: "저장" }));
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        folder.name = input.value.trim() || folder.name;
+        renaming = false; save(); render();
+      });
+      view.append(head, form);
+    } else {
+      head.append(make("h3", { text: folder.name }), button(selecting ? "완료" : "정리", { class: "ui4-link" }, () => setSelecting(!selecting)));
+      view.append(head);
+    }
+    view.append(...folder.items.map(entry));
+    if (!folder.items.length) view.append(make("p", { class: "small", text: "아직 담은 기사가 없어요. 수집함에서 ‘정리’를 눌러 담아 보세요." }));
+    if (!selecting) view.append(make("div", { class: "ui4-head" },
+      button("이름 바꾸기", { class: "ui4-link" }, () => { renaming = true; render(); }),
+      button(confirming ? "한 번 더 누르면 삭제 (기사는 남아요)" : "폴더 삭제", { class: "ui4-link" }, () => {
+        if (!confirming) { confirming = true; render(); return; }
+        folders = folders.filter((f) => f !== folder);
+        save(); show(null);
+      })));
+  }
+
+  search.addEventListener("input", render);
+  dialog.addEventListener("close", () => { openId = null; setSelecting(false); });
+
+  // 읽기 화면의 '폴더에 담기'
+  const actions = $(".ui3-actions"), title = $("#articleTitle");
+  if (actions && title) {
+    const file = button("", { class: "ui4-file" }, () => {
+      const item = api.current();
+      if (item) openSheet([item], paintFile);
+    });
+    const paintFile = () => {
+      const item = api.current(), folder = item && folderOf(item.event_id);
+      file.hidden = !item;
+      file.textContent = folder ? "📁 " + folder.name : "📁 폴더에 담기";
+    };
+    actions.prepend(file);
+    new MutationObserver(paintFile).observe(title, { childList: true, characterData: true, subtree: true });
+    dialog.addEventListener("close", paintFile);
+    paintFile();
+  }
+  render();
 })();
 </script>
 </body>
