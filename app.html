@@ -648,7 +648,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
 <body>
 <header class="masthead">
   <div class="reader-bar">
-    <a class="brand" href="./app.html" aria-label="망루 첫 화면"><span class="lens" aria-hidden="true"></span>망루</a>
+    <a class="brand" href="./app.html" aria-label="망루 첫 화면"><img src="./assets/mangroo-icon.svg" alt="" width="28" height="28" style="border-radius:7px">망루</a>
     <button id="vaultOpen" aria-controls="vaultDrawer" aria-label="수집함"><i data-lucide="inbox" aria-hidden="true"></i><span>수집함<span id="vaultCount"></span></span></button>
     <button id="watchedChanges" data-tools="today" hidden></button>
     <form id="analyzeForm" class="analyze-form">
@@ -762,7 +762,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
   <button id="vaultMore" class="text-action" hidden>더 보기</button>
 </dialog>
 <dialog id="settingsDrawer" class="drawer" aria-label="내 설정 설정">
-  <form method="dialog" class="drawer-title"><h2>내 설정</h2><button>닫기</button></form>
+  <form method="dialog" class="drawer-title"><h2>설정</h2><button>닫기</button></form>
   <div class="rail" id="appRail">
     <div id="settingsMoods"></div>
     <div class="card">
@@ -1599,7 +1599,8 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
       renderProfile();
       return;
     }
-    if (localMutableHost()) {
+    // 화면 색은 이 기기에만 저장한다. 서버로 보낼 것이 없다
+    if (localMutableHost() && Object.keys(changes).some((key) => key !== "mood")) {
       rememberOp({ kind: "profile", op_id: crypto.randomUUID(), profile: changes });
     }
     state.profile = { ...state.profile, ...changes };
@@ -3204,7 +3205,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
     saveState();
     renderAll();
     closeDrawers();
-    if (snapPack.sample_analyses.length) runAnalyze({ sampleId: snapPack.sample_analyses[0].sample_id });
+    if (snapPack.sample_analyses.length) runAnalyze({ sampleId: snapPack.sample_analyses[0].sample_id, auto: true });
     showToast("발표 기본값으로 초기화했습니다.");
   }
 
@@ -5515,6 +5516,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
   async function runAnalyze(request) {
     const seq = ++analyzeSeq;
     closeDrawers();
+    if (!request.auto) window.mangrooRead?.article();
     state.tab = "analyze";
     if (request.eventId && !request.item) request.item = events.find((ev) => ev.event_id === request.eventId);
     activeAnalysis = null;
@@ -6490,7 +6492,7 @@ summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--teal);min-heig
   samples.then(async (rows) => {
     if (analyzeSeq) return;
     if (rows[0]?.analysis) {
-      await runAnalyze({sampleId:rows[0].sample_id});
+      await runAnalyze({sampleId:rows[0].sample_id, auto:true});
       return;
     }
     await initial;
@@ -6536,14 +6538,14 @@ body.ui-v2 .article-tools button[hidden]{display:none}
 .ui2-row span{font-size:13px;color:var(--ink2)}
 .ui2-nav{display:none}
 @media (max-width:899px){
-  .ui2-nav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;z-index:30;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;padding:0 6px;background:var(--surface);border:1px solid var(--line);border-radius:33px;box-shadow:0 8px 24px rgba(var(--shadow-c),.16)}
+  .ui2-nav{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;z-index:30;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;padding:0 6px;background:var(--surface);border:1px solid var(--line);border-radius:33px;box-shadow:0 8px 24px rgba(var(--shadow-c),.16)}
   .ui2-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:64px;border:0;background:none;font:inherit;font-size:12px;line-height:1.2;color:var(--ink2);cursor:pointer}
   .ui2-nav button[aria-current="page"]{color:var(--teal);font-weight:700}
   .ui2-nav svg{width:22px;height:22px}
   /* 가운데 AI 도우미: 바 위로 떠오른 원형 버튼 */
-  .ui2-nav button:nth-child(3){justify-content:flex-end;padding-bottom:10px;color:var(--teal);font-weight:700}
-  .ui2-nav button:nth-child(3) svg{box-sizing:border-box;width:60px;height:60px;flex:none;margin-top:-26px;padding:15px;border-radius:50%;color:var(--accent-ink);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 82%,#fff),var(--teal));box-shadow:0 0 0 6px var(--surface),0 8px 16px rgba(var(--shadow-c),.28)}
-  .ui2-nav button:nth-child(3):active svg{transform:scale(.95)}
+  .ui2-nav button:nth-child(2){justify-content:flex-end;padding-bottom:10px;color:var(--teal);font-weight:700}
+  .ui2-nav button:nth-child(2) svg{box-sizing:border-box;width:60px;height:60px;flex:none;margin-top:-26px;padding:15px;border-radius:50%;color:var(--accent-ink);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 82%,#fff),var(--teal));box-shadow:0 0 0 6px var(--surface),0 8px 16px rgba(var(--shadow-c),.28)}
+  .ui2-nav button:nth-child(2):active svg{transform:scale(.95)}
   body.ui-v2{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
   body.ui-v2 dialog.drawer:not(#toolsDrawer){padding-bottom:calc(100px + env(safe-area-inset-bottom))}
   body.ui-v2 :is(#vaultOpen,#settingsOpen){display:none}
@@ -6573,6 +6575,9 @@ body.ui-v2 .article-tools button[hidden]{display:none}
     "building-2": "M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3", network: "M12 4v5M12 9l-6 8M12 9l6 8M10 4h4M4 19h4M16 19h4",
     "file-text": "M6 3h9l4 4v14H6zM9 11h7M9 15h7", "scan-search": "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M14 14l3 3M11 14a3 3 0 100-6 3 3 0 000 6z",
     spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 15l.9 2.6L21.5 18.5l-2.6.9L18 22l-.9-2.6-2.6-.9 2.6-.9z",
+    folder: "M3 6.500A1.500 1.500 0 014.500 5H9l2 2.500h8.500A1.500 1.500 0 0121 9v8.500a1.500 1.500 0 01-1.500 1.500h-15A1.500 1.500 0 013 17.500z",
+    settings: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z",
+    home: "M4 11l8-7 8 7M6 9.500V20h4.500v-5.500h3V20H18V9.500",
     search: "M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l4 4", read: "M4 5h6a2 2 0 012 2v13a2 2 0 00-2-2H4zM20 5h-6a2 2 0 00-2 2v13a2 2 0 012-2h6z"
   };
   const svg = (name) => {
@@ -6588,15 +6593,13 @@ body.ui-v2 .article-tools button[hidden]{display:none}
   new MutationObserver(paintIcons).observe(document.body, { childList: true, subtree: true });
 
   const closeAll = () => document.querySelectorAll("dialog[open]").forEach((d) => d.close());
-  const tool = (name) => { closeAll(); $('#settingsDrawer [data-tools="' + name + '"]').click(); };
 
-  const TABS = [["read", "읽기", "read"], ["today", "브리핑", "radar"], ["ai", "AI 도우미", "spark"], ["vault", "폴더함", "inbox"], ["set", "설정", "sliders-horizontal"]];
+  // 브리핑은 탭에서만 뺐다. 되살리려면 ["today", "브리핑", "radar"] 를 다시 넣는다
+  const TABS = [["read", "홈", "home"], ["ai", "AI 도우미", "spark"], ["vault", "폴더함", "folder"]];
   const GO = {
-    read: () => { closeAll(); window.scrollTo(0, 0); },
+    read: () => { const here = !$("dialog[open]"); closeAll(); window.mangrooRead?.tab(here); },
     vault: () => { closeAll(); $("#vaultOpen").click(); },
-    today: () => tool("today"),
-    ai: () => { closeAll(); window.mangrooAI?.open(); },
-    set: () => { closeAll(); $("#settingsOpen").click(); }
+    ai: () => { closeAll(); window.mangrooAI?.open(); }
   };
   const nav = (current) => {
     const bar = make("nav", { class: "ui2-nav", "aria-label": "주요 화면" });
@@ -6611,17 +6614,14 @@ body.ui-v2 .article-tools button[hidden]{display:none}
   document.body.append(nav("read"));
   window.mangrooNav = nav;
   $("#vaultDrawer").append(nav("vault"));
-  $("#settingsDrawer").append(nav("set"));
   $("#toolsDrawer").append(nav("today"));
 
-  // 첫 방문 한 번만 사용법을 보여 주고, 설정에서 다시 볼 수 있다.
-  const KEY = "mangroo.ui2.help";
-  const help = make("aside", { class: "ui2-help", "aria-label": "사용법" },
-    make("p", { text: "아래 ‘폴더함’에서 검색해 글을 읽고 폴더에 담아요. 궁금한 점, 주소 확인, 후속 소식은 ‘AI 도우미’에게 물어보세요." }));
+  // 사용법은 설정에서 볼 때만 첫 화면에 나온다
+  const help = make("aside", { class: "ui2-help", "aria-label": "사용법", hidden: "" },
+    make("p", { text: "기사 주소를 넣으면 요약과 함께 확정된 내용, 아직 확정 안 된 내용을 정리해 드려요. 궁금한 질문을 골라 저장해 두고, 나중에 ‘그래서 어떻게 됐어?’를 눌러 보세요." }));
   const ok = make("button", { type: "button", text: "알겠어요" });
-  ok.addEventListener("click", () => { help.hidden = true; try { localStorage.setItem(KEY, "1"); } catch (e) {} });
+  ok.addEventListener("click", () => { help.hidden = true; });
   help.append(ok);
-  try { help.hidden = localStorage.getItem(KEY) === "1"; } catch (e) {}
 
   const jump = make("nav", { class: "ui2-jump", "aria-label": "이 글에서 바로가기" });
   for (const [label, target] of [["요약", "#articleEditorial"], ["원문", "#articleBody"], ["팩트체크", "#factHeading"]]) {
@@ -6635,8 +6635,8 @@ body.ui-v2 .article-tools button[hidden]{display:none}
   $("#articleTitle").closest("header").append(jump);
   $("#articleReader .article-sheet").prepend(help);
 
-  const again = make("button", { type: "button", class: "ui2-again", text: "사용법 다시 보기" });
-  again.addEventListener("click", () => { help.hidden = false; GO.read(); });
+  const again = make("button", { type: "button", class: "ui2-again", text: "사용법 보기" });
+  again.addEventListener("click", () => { help.hidden = false; closeAll(); window.mangrooRead?.home(); });
   $("#appRail").prepend(again);
 
   for (const [panel, text] of [["today", "새로 달라진 소식을 모아 보여 줘요."], ["company", "회사를 고르면 흐름을 시간 순서로 보여 줘요."], ["map", "점을 누르면 근거와 고친 내용을 볼 수 있어요."], ["xray", "주소나 글을 넣으면 어디서 온 말인지 확인해요."]]) {
@@ -6685,7 +6685,7 @@ body.ui-v2 .ui3-fold>summary::before{content:none}
 body .ui4-selecting .vault-entry{position:relative;padding-left:40px}
 .ui4-selecting .vault-entry::before{content:"○";position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:20px;color:var(--ink2)}
 .ui4-selecting .vault-entry[aria-pressed="true"]::before{content:"●";color:var(--teal)}
-.ui4-view>:is(#vaultStatus,#vaultList,#vaultMore,.ui3-fold,#vaultSearch,.ui4-folders,.ui4-all,.ui4-tools),.ui4-searching>:is(.ui4-folders,.ui4-tools,.ui5-loose){display:none}
+.ui4-view>:is(#vaultStatus,#vaultList,#vaultMore,.ui3-fold,#vaultSearch,.ui4-folders,.ui4-all,.ui4-tools),.ui4-searching>:is(.ui4-folders,.ui4-tools,.ui4-recent,.ui5-loose){display:none}
 .ui4-tools{display:flex;gap:8px;align-items:center;margin:8px 0}
 .ui4-select,.ui4-mini{min-height:44px;padding:0 12px;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;cursor:pointer}
 .ui4-tools .ui4-add{margin-left:auto;color:var(--teal);font-weight:700}
@@ -6789,9 +6789,31 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
     const week = rail.querySelector("#weekSummary")?.closest(".card");
     const choices = rail.querySelector("#profileChoices")?.parentElement, history = rail.querySelector("#profileHistory")?.parentElement;
     const before = (box) => present ? present.before(box) : rail.append(box);
-    fold("읽기 취향", [section("목표 렌즈"), "#lensList", section("읽는 사람"), "#deskSwitches", "#readerProfile", "#settingsMoods"], before);
+    fold("읽기 취향", [section("목표 렌즈"), "#lensList", section("읽는 사람"), "#deskSwitches", "#readerProfile"], before);
     fold("내 기록", [week, choices, history, memory], before);
     fold("출처와 새로고침", [section("출처와 사용량"), "#healthStatus", "#llmMeter", "#statusPill", "#sourceDrawer", "#mobRefreshBtn"], before);
+    // 설정에는 화면 색, 사용법, 오늘 AI 사용만 보인다. 나머지 칸은 지우지 않고 감춰 둔다(ui8 스타일)
+    const NAMES = { paper: "밝은 종이", cool: "서늘", linen: "린넨", noir: "어둡게" };
+    const moods = $("#settingsMoods"), head = document.createElement("h3"), usage = document.createElement("div");
+    moods.querySelectorAll("[data-mood]").forEach((b) => { if (NAMES[b.dataset.mood]) b.textContent = NAMES[b.dataset.mood]; });
+    head.textContent = "화면 색"; moods.prepend(head);
+    usage.id = "aiUsage"; usage.hidden = true;
+    rail.prepend(moods, rail.querySelector(".ui2-again"), usage);
+    const paintUsage = async () => {
+      let s = null;
+      try { s = await (await fetch("/api/ai/status", { cache: "no-store" })).json(); } catch (e) {}
+      usage.hidden = !(s && s.limit > 0);
+      if (usage.hidden) return;
+      const used = Math.min(s.limit, Math.max(0, s.limit - s.left_today));
+      const row = document.createElement("p"), count = document.createElement("b"), meter = document.createElement("progress"), note = document.createElement("small");
+      count.textContent = s.limit + "번 중 " + used + "번";
+      row.append("오늘 AI 사용", count);
+      meter.max = s.limit; meter.value = used; meter.setAttribute("aria-label", "오늘 AI 사용");
+      note.textContent = "횟수는 매일 새로 채워져요";
+      usage.replaceChildren(row, meter, note);
+    };
+    const settings = $("#settingsDrawer");
+    new MutationObserver(() => { if (settings.open) paintUsage(); }).observe(settings, { attributes: true, attributeFilter: ["open"] });
   }
 
   // 선택한 소식의 평가 단추는 한 칸에. 새로 그려질 때마다 다시 접는다.
@@ -6884,8 +6906,7 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
   const tools = make("div", { class: "ui4-tools" },
     picker("폴더 정렬", [["made", "최신순"], ["name", "이름순"], ["count", "기사 많은 순"]], pref.folders, (v) => { pref.folders = v; }),
     layout, button("＋ 새 폴더", { class: "ui4-mini ui4-add" }, () => openSheet([])));
-  search.after(tools, tiles, looseBox, allHead, view);
-  $(".ui3-actions")?.after(recent);
+  search.after(tools, tiles, recent, looseBox, allHead, view);
   list.after(pickBar);
 
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(folders)); } catch (e) {} };
@@ -6983,15 +7004,39 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
     if (watchNote) box.append(make("p", { class: "small", role: "status", text: watchNote }));
     return box;
   };
+  // 저장한 질문: 기사에서 고른 질문과, 나중에 찾은 답
+  const isCase = (n) => n.type === "case" && n.report;
+  const caseSection = (folder) => {
+    const cases = folder.notes.filter(isCase).reverse();
+    const box = make("section", { class: "ui5-notes", hidden: "" }, make("h4", { text: "저장한 질문" }));
+    box.hidden = !cases.length;
+    for (const note of cases) {
+      const done = note.follow;
+      const body = make("div", { class: "ui3-body" });
+      if (done) window.mangrooAI?.renderReport(body, done);
+      else body.append(make("ul", { class: "ui6-list" }, ...note.picked.map((q) => make("li", { text: q }))));
+      body.append(button(done ? "다시 확인하기" : "그래서 어떻게 됐어?", { class: done ? "ui5-small ui6-wide" : "ui4-go" },
+        () => { dialog.close(); window.mangrooAI?.follow(note); }));
+      const first = make("details", { class: "ui3-fold" }, make("summary", { text: "처음 정리한 내용" }), make("div", { class: "ui3-body" }));
+      window.mangrooAI?.renderReport(first.lastChild, note.report);
+      body.append(first, button("이 질문 지우기", { class: "ui4-link" }, () => { folder.notes = folder.notes.filter((n) => n !== note); save(); render(); }));
+      box.append(make("details", { class: "ui3-fold ui6-case" }, make("summary", {}, make("span", {}, make("b", { text: note.q }),
+        make("small", { text: done ? done.checked + " 확인 · " + done.results.map((r) => window.mangrooAI?.status[r.status] || r.status).join(", ") : "질문 " + note.picked.length + "개 · 아직 확인 전" }))), body));
+    }
+    if (cases.length === 1) box.lastChild.open = true;
+    return box;
+  };
   const noteSection = (folder) => {
-    const box = make("section", { class: "ui5-notes" }, make("h4", { text: "저장한 답 " + folder.notes.length }));
-    for (const note of [...folder.notes].reverse()) {
+    const notes = folder.notes.filter((n) => !isCase(n));
+    const box = make("section", { class: "ui5-notes" }, make("h4", { text: "저장한 답 " + notes.length }));
+    box.hidden = !notes.length && folder.notes.length > 0;
+    for (const note of notes.reverse()) {
       const body = make("div", {});
       window.mangrooAI?.render(body, note.a, note.sources);
       box.append(make("details", { class: "ui3-fold" }, make("summary", { text: note.q }), make("div", { class: "ui3-body" }, body,
         button("이 답 지우기", { class: "ui4-link" }, () => { folder.notes = folder.notes.filter((n) => n !== note); save(); render(); }))));
     }
-    if (!folder.notes.length) box.append(make("p", { class: "small", text: "AI 도우미의 답을 ‘폴더에 저장’하면 여기에 모여요." }));
+    if (!notes.length) box.append(make("p", { class: "small", text: "AI 도우미의 답을 ‘폴더에 저장’하면 여기에 모여요." }));
     return box;
   };
 
@@ -7103,7 +7148,7 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
     tiles.replaceChildren(...orderedFolders().map((f) => {
       const tile = button("", {}, () => show(f.id));
       const changed = watches.some((w) => w.folder_id === f.id && w.status === "changed");
-      tile.append("📁", make("b", { text: f.name }), make("small", { text: changed ? "바뀜 ●" : String(f.items.length) }));
+      tile.append("📁", make("b", { text: f.name }), make("small", { text: changed ? "바뀜 ●" : String(f.items.length + f.notes.filter(isCase).length) }));
       return tile;
     }));
     if (!folders.length) tiles.append(make("p", { class: "small", text: "아직 폴더가 없어요. ‘＋ 새 폴더’로 만들어 보세요." }));
@@ -7133,11 +7178,12 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
       head.append(make("h3", { text: folder.name }), button(selecting ? "완료" : "정리", { class: "ui4-link" }, () => setSelecting(!selecting)));
       view.append(head);
     }
-    if (!selecting) view.append(button("✨ 이 폴더로 AI에게 물어보기", { class: "ui4-go" }, () => { dialog.close(); window.mangrooAI?.open(folder.id); }));
+    if (!selecting) view.append(button("✨ 이 폴더로 AI에게 물어보기", { class: folder.notes.some(isCase) ? "ui6-wide" : "ui4-go" }, () => { dialog.close(); window.mangrooAI?.open(folder.id); }));
+    if (!selecting) view.append(caseSection(folder));
     if (!selecting && folder.items.length > 1) view.append(make("div", { class: "ui4-tools" },
       picker("기사 정렬", [["added", "담은 순"], ["date", "최신 날짜순"], ["title", "제목순"]], pref.items[folder.id], (v) => { pref.items[folder.id] = v; })));
     view.append(...orderedItems(folder).map(entry));
-    if (!folder.items.length) view.append(make("p", { class: "small", text: "아직 담은 기사가 없어요. 읽기 화면의 ‘최근 본 글’에서 ‘정리’를 누르거나, 기사 화면의 ‘폴더에 담기’를 눌러 담아 보세요." }));
+    if (!folder.items.length && !folder.notes.some(isCase)) view.append(make("p", { class: "small", text: "아직 담은 기사가 없어요. 폴더함 첫 화면의 ‘최근 본 글’에서 ‘정리’를 누르거나, 기사 화면의 ‘폴더에 담기’를 눌러 담아 보세요." }));
     if (!selecting) view.append(watchSection(folder.id), noteSection(folder), make("div", { class: "ui4-head" },
       button("이름 바꾸기", { class: "ui4-link" }, () => { renaming = true; render(); }),
       button(confirming ? "한 번 더 누르면 삭제 (기사는 남아요)" : "폴더 삭제", { class: "ui4-link" }, () => {
@@ -7161,9 +7207,13 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
     list: () => folders,
     addItem: (item, done) => openSheet([item], done),
     addNote: (note, folderId, done) => {
-      const put = (folder) => { folder.notes = [...folder.notes, note].slice(-20); save(); done && done(folder); };
+      const put = (folder) => { folder.notes = [...folder.notes, note].slice(-50); save(); done && done(folder); };
       const known = folders.find((f) => f.id === folderId);
       if (known) { put(known); render(); } else openSheet([], null, put);
+    },
+    setFollow: (id, follow) => {
+      for (const f of folders) for (const n of f.notes) if (n.id === id) { n.follow = follow; save(); render(); return f; }
+      return null;
     },
     reload: refreshWatches
   };
@@ -7189,6 +7239,34 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
   refreshWatches();
 })();
 </script>
+<template id="ui7Art">
+<svg class="ui7-tower" viewBox="0 0 375 220" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+  <circle cx="187.5" cy="98" r="82" fill="var(--accent-soft)"/>
+  <path d="M-400 220V176L-300 140-210 172-120 128-30 166 40 134 104 162 176 142 262 166 330 126 410 164 500 132 600 170 780 140V220Z" fill="var(--teal)" opacity=".16"/>
+  <g transform="translate(187.5 0)" fill="none" stroke="var(--ink)" stroke-linecap="round">
+    <path d="M-38 118-50 202M38 118 50 202M-13 118-16 202M13 118 16 202" stroke-width="6"/>
+    <path d="M-42 146H42M-46 176H46" stroke-width="4"/>
+    <path d="M-41 146-16 176M41 146 16 176" stroke-width="3"/>
+    <path d="M-42 82H42V112H-42Z" fill="#f4c667" stroke="none"/>
+    <path d="M-40 80V112M-14 80V112M14 80V112M40 80V112" stroke-width="5" stroke-linecap="butt"/>
+    <path d="M-52 101H52" stroke-width="3"/>
+    <path d="M-58 114H58" stroke-width="8"/>
+    <path d="M-15 40C-22 58-40 69-66 71-71 71-75 68-78 64-77 74-73 81-64 83H64C73 81 77 74 78 64 75 68 71 71 66 71 40 69 22 58 15 40Z" fill="var(--teal)" stroke="none"/>
+    <path d="M-8 44C-11 58-17 70-26 79M8 44C11 58 17 70 26 79M0 44V79" stroke="var(--bg)" stroke-width="1.6" opacity=".55"/>
+    <path d="M-20 38H20" stroke-width="7"/>
+  </g>
+  <path d="M-400 220V204L-260 186-120 206 20 188 120 200 187 194 262 201 360 186 500 206 640 188 780 204V220Z" fill="var(--teal)"/>
+</svg>
+<svg class="ui7-word" viewBox="0 0 460 60" role="img" aria-label="망루 MANGROO"><g fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="miter" stroke-miterlimit="8">
+  <path d="M4.500 60V12L29 42 53.500 12V60"/>
+  <path d="M74 60 100 8 126 60"/>
+  <path d="M146.500 60V11L190.500 49V0"/>
+  <path d="M258 14A25.500 25.500 0 1 0 262 34.500H239"/>
+  <path d="M286.500 60V4.500H303A15.500 15.500 0 0 1 303 35.500H286.500M302 35.500 320 60"/>
+  <circle cx="363" cy="30" r="25.500"/><circle cx="430" cy="30" r="25.500"/></g>
+  <circle cx="100" cy="47" r="6" fill="var(--accent)"/>
+</svg>
+</template>
 <style id="ui-v5">
 /* AI 도우미 */
 .ui5{width:100%;max-width:640px;height:100%;max-height:100%;margin:0 0 0 auto;padding:0;border:0;background:var(--bg);color:var(--ink)}
@@ -7233,8 +7311,103 @@ body .ui5 .ui5-scope>summary::before{content:none}
 .ui5-add{display:flex;gap:6px;align-items:center}
 .ui5-add input{flex:1;min-width:0}
 .ui5-fab{display:none}
+/* 홈 */
+.ui7{max-width:640px;margin:0 auto;padding:0 16px calc(120px + env(safe-area-inset-bottom))}
+.ui7 [hidden],.ui7-home[hidden]{display:none!important}
+body:not([data-read="article"]) #panel-analyze{display:none!important}
+body[data-read="article"] .ui7{padding-bottom:0}
+.ui7 button{font-family:inherit;cursor:pointer}
+.ui7-brand{margin:0 -16px 22px;text-align:center;overflow-x:clip}
+.ui7-tower{display:block;width:100%;height:clamp(170px,31vh,250px);overflow:visible}
+.ui7-brand h1{margin:18px 0 0;line-height:0;color:var(--ink)}
+.ui7-word{width:auto;height:30px;color:var(--ink);overflow:visible}
+.ui7-brand p{margin:12px 0 0;font-size:15px;color:var(--ink2)}
+.ui7 .analyze-form{display:flex;align-items:center;gap:6px;width:100%;max-width:none;height:auto;min-height:60px;box-sizing:border-box;margin:0;padding:6px 6px 6px 16px;border:1.5px solid var(--teal);border-radius:18px;background:var(--surface);box-shadow:0 8px 22px rgba(var(--shadow-c),.1)}
+.ui7 .analyze-form>svg{display:none}
+.ui7 .analyze-input{flex:1;min-width:0;height:46px;padding:0;border:0;background:none;font-size:16px;color:var(--ink);outline:0;box-shadow:none}
+.ui7 .analyze-input::placeholder{font-size:16px}
+.ui7 .analyze-form:focus-within{outline:3px solid var(--accent-soft)}
+.ui7 #analyzeSubmit{position:static;flex:none;width:auto;min-width:64px;height:46px;padding:0 16px;border:0;border-radius:13px;background:var(--teal);color:var(--accent-ink);font-size:15px;font-weight:700}
+.ui7 .ui2-help{margin:14px 0 0}
+.ui7-problem{margin:12px 0;padding:12px 14px;border-radius:12px;background:var(--accent-soft);color:var(--ink);font-size:15px;line-height:1.5}
+.ui7-recent{margin-top:26px}
+.ui7-row{display:flex;align-items:center;justify-content:space-between}
+.ui7-row h2{margin:0;font:700 14px var(--sans);color:var(--ink2)}
+.ui7-item{display:block;width:100%;min-height:60px;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);text-align:left}
+.ui7-item b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.ui7-item small{color:var(--ink2);font-size:13px}
+.ui7-bar{display:flex;align-items:center;justify-content:space-between;position:sticky;z-index:4;top:0;min-height:52px;margin:0 -16px;padding:0 16px;background:var(--bg)}
+.ui7-bar .ui7-word{height:15px;margin-left:auto}
+.ui7-case .ui5-a{padding:16px}
+.ui7-after h2{margin:0 0 10px;font:700 20px var(--serif);color:var(--teal)}
+.ui7-after>.ui6-top b{display:none}
+@media (max-width:899px){.masthead{display:none}}
+@media (min-width:700px){.ui7-tower{-webkit-mask:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}}
+@media (min-width:900px){.masthead~.ui7 .ui7-bar{top:52px}}
+/* 구분하기와 후속 확인 카드 */
+.ui6-top{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.ui6-top b{font:700 18px/1.45 var(--serif)}
+.ui6-top small{color:var(--ink2)}
+a.ui6-src{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:700;color:var(--teal);text-decoration:none}
+.ui6-part{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+section.ui6-part h4{margin:0 0 6px;font:inherit;font-size:14px;font-weight:700;color:var(--ink2)}
+section.ui6-ask h4{font-size:16px;line-height:1.5;color:var(--ink)}
+.ui6-case>.ui3-body>.ui6-top b{display:none}
+.ui6-case>.ui3-body>:is(.ui6-wide,.ui4-go){margin:10px 0}
+.ui6-part p{margin:0 0 6px}
+.ui5-a ul.ui6-list,.ui6-list{margin:0;padding-left:18px}
+.ui6-list li{margin:0 0 6px}
+.ui6-pick{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;text-align:left}
+.ui6-pick::before{content:"";flex:none;width:20px;height:20px;border:2px solid var(--ink2);border-radius:6px}
+.ui6-pick[aria-pressed="true"]{border-color:var(--teal)}
+.ui6-pick[aria-pressed="true"]::before{content:"✓";display:grid;place-items:center;border-color:var(--teal);background:var(--teal);color:#fff;font-size:14px;font-weight:700}
+.ui6-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.ui6-acts button,.ui6-wide{width:100%;min-height:50px;padding:0 8px;font-family:inherit;cursor:pointer;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--teal);font-size:15px;font-weight:700}
+.ui6-acts .ui6-main{border-color:var(--teal);background:var(--teal);color:#fff}
+.ui6-acts button:disabled{opacity:.45}
+.ui6-badge{display:inline-block;margin-bottom:6px;padding:3px 10px;border:1px solid var(--teal);border-radius:999px;color:var(--teal);font-size:13px;font-weight:700}
+.ui6-badge[data-s="변경"],.ui6-badge[data-s="취소"]{background:var(--teal);color:#fff}
+.ui6-badge[data-s="소식 없음"],.ui6-badge[data-s="확인 필요"]{border-color:var(--line);color:var(--ink2)}
+.ui6-diff{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:8px 0 0;padding:10px 12px;border-radius:12px;background:var(--bg);font-size:15px;line-height:1.5}
+.ui6-diff dt{color:var(--ink2);font-weight:700}
+.ui6-diff dd{margin:0}
+.ui6-diff dd:last-child{font-weight:700}
+.ui6-steps{margin:0;padding:0;list-style:none;font-size:14px;line-height:1.5}
+.ui5-a ul.ui6-steps{padding:0}
+.ui6-steps li{margin:0 0 6px;overflow-wrap:anywhere}
+.ui6-steps b{margin-right:6px}
+.ui6-case>summary{list-style:none}
+.ui6-case>summary::-webkit-details-marker{display:none}
+.ui6-case>summary::before{content:none!important}
+.ui6-case>summary span{flex:1;min-width:0;padding:10px 0;line-height:1.45}
+.ui6-case>summary b,.ui6-case>summary small{display:block}
+.ui6-case .ui3-body{padding-bottom:4px}
+.ui6-case>summary small{margin-top:2px;color:var(--ink2);font-weight:400}
 @media (min-width:900px){.ui5-fab{display:block;position:fixed;z-index:30;right:20px;bottom:20px;min-height:48px;padding:0 18px;border:0;border-radius:999px;background:var(--teal);color:#fff;font-weight:700;box-shadow:0 6px 18px rgba(30,24,18,.25)}}
 @media (max-width:899px){.ui5{max-width:100%;padding-bottom:calc(98px + env(safe-area-inset-bottom))}.ui5-form{padding-bottom:10px}}
+/* 홈의 톱니바퀴와 간단한 설정 */
+.ui7-brand{position:relative}
+.ui8-gear{position:absolute;z-index:1;top:12px;right:16px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--ink)}
+.ui8-gear svg{width:22px;height:22px}
+@media (min-width:900px){.ui8-gear{display:none}}
+#watchedChanges,#appRail>:not(#settingsMoods,.ui2-again,#aiUsage),#aiUsage[hidden]{display:none!important}
+#appRail>:is(#settingsMoods,.ui2-again,#aiUsage){box-sizing:border-box;width:100%;margin:0 0 12px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);font-size:16px;text-align:left}
+#appRail>.ui2-again{display:flex;align-items:center;justify-content:space-between;min-height:56px}
+#appRail>.ui2-again::after{content:"›";font-size:22px;line-height:1;color:var(--ink2)}
+#settingsMoods h3{margin:0 0 12px;font:700 16px var(--sans)}
+#settingsMoods .mood-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
+#settingsMoods .mood-row button{justify-content:center;width:100%;min-height:52px;border-radius:12px;font-size:15px}
+#settingsMoods .mood-row button{background:var(--swatch);color:#2a2420;border:1px solid var(--line)}
+#settingsMoods .mood-row button[data-mood="noir"]{color:#f3eee6}
+#settingsMoods .mood-row button::before{content:none}
+#settingsMoods .mood-row button[aria-pressed="true"]{border:2px solid var(--teal);font-weight:700}
+#settingsMoods .mood-row button[aria-pressed="true"]::before{content:"✓";width:auto;height:auto;border:0;background:none}
+#aiUsage p{display:flex;justify-content:space-between;margin:0}
+#aiUsage progress{display:block;width:100%;height:8px;margin:14px 0 10px;border:0;border-radius:4px;overflow:hidden;background:var(--line);-webkit-appearance:none;appearance:none}
+#aiUsage progress::-webkit-progress-bar{background:var(--line)}
+#aiUsage progress::-webkit-progress-value{background:var(--teal)}
+#aiUsage progress::-moz-progress-bar{background:var(--teal)}
+#aiUsage small{color:var(--ink2);font-size:13px}
 /* 서버 기능이 없거나 AI 도우미가 대신하는 화면은 감춘다 */
 #toolsDrawer .tab-btn:is([data-tab="company"],[data-tab="map"],[data-tab="analyze"],[data-tab="xray"]),#todayViews,[data-memory],#readerStorm,[data-mba-term]{display:none!important}
 @media (max-width:899px){#mobCmdBtn{display:none!important}#toolsDrawer .tabbar{display:none}}
@@ -7297,6 +7470,39 @@ body .ui5 .ui5-scope>summary::before{content:none}
     }
   };
 
+  const webLink = (url, text, cls) => /^https?:\/\//i.test(url || "") ? make("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: cls, text }) : "";
+  const part = (title, ...kids) => make("section", { class: "ui6-part" }, make("h4", { text: title }), ...kids);
+  const listOf = (rows) => make("ul", { class: "ui6-list" }, ...rows.map((t) => make("li", { text: t })));
+  const STATUS = { "그대로": "그대로예요", "변경": "바뀌었어요", "취소": "취소됐어요", "이뤄짐": "이뤄졌어요", "소식 없음": "아직 소식이 없어요", "확인 필요": "근거를 찾지 못했어요" };
+  // 구분하기와 후속 확인의 결과 카드. 폴더 화면에서도 같이 쓴다
+  const renderReport = (box, r) => {
+    if (r.kind === "sort") {
+      box.append(make("div", { class: "ui6-top" }, make("b", { text: r.title }), make("small", { text: [r.outlet, r.date || "날짜 모름"].filter(Boolean).join(" · ") }),
+        webLink(r.url, "원문 기사 읽기 ↗", "ui6-src")), make("p", { text: r.summary }));
+      if (r.settled.length) box.append(part("확정된 내용", listOf(r.settled)));
+      if (r.open.length) box.append(part("아직 확정 안 된 내용", listOf(r.open)));
+      const extra = [r.missing, r.other_view].filter(Boolean);
+      if (extra.length) box.append(part("놓치기 쉬운 점", listOf(extra)));
+      return;
+    }
+    box.append(make("div", { class: "ui6-top" }, make("b", { text: r.title }), make("small", { text: (r.date ? r.date + " 기사 · " : "") + r.checked + " 확인" })));
+    for (const x of r.results) {
+      const diff = x.then && x.now ? make("dl", { class: "ui6-diff" }, make("dt", { text: "그때" }), make("dd", { text: x.then }), make("dt", { text: "지금" }), make("dd", { text: x.now })) : "";
+      const answer = part(x.question, make("span", { class: "ui6-badge", "data-s": x.status, text: STATUS[x.status] || x.status }), make("p", { text: x.answer }), diff,
+        webLink(x.url, "근거: " + [x.source || "원문", x.now_date].filter(Boolean).join(" · ") + " ↗", "ui6-src"));
+      answer.classList.add("ui6-ask");
+      box.append(answer);
+    }
+  };
+  // 이어서 자유롭게 물을 때 넘길 글
+  const reportText = (r) => r.kind === "sort"
+    ? [r.title + " (" + (r.date || "날짜 모름") + ") " + r.url, r.summary, "확정된 내용: " + r.settled.join(" / "), "아직 확정 안 된 내용: " + r.open.join(" / ")].join("\n")
+    : [r.title + " " + r.url, ...r.results.map((x) => x.question + " → " + x.status + ": " + x.answer + " " + x.url)].join("\n");
+  const stepList = (steps) => make("ul", { class: "ui6-steps" }, ...steps.map((s) => make("li", {}, make("b", { text: s.label }), s.note || "")));
+
+  const stepFold = (steps) => steps?.length ? make("details", { class: "ui3-fold" }, make("summary", { text: "AI 에이전트가 확인한 과정 " + steps.length + "단계" }),
+    make("div", { class: "ui3-body" }, stepList(steps))) : "";
+
   const dialog = make("dialog", { class: "ui5", id: "aiDrawer", "aria-labelledby": "ui5Title" });
   const scopeName = make("summary", { "aria-label": "어떤 자료로 물어볼까요" });
   const scopeMenu = make("div", { class: "ui5-menu", role: "group" });
@@ -7314,8 +7520,8 @@ body .ui5 .ui5-scope>summary::before{content:none}
 
   const scopeFolder = () => folders().find((f) => f.id === scope);
   const paintScope = () => {
-    const chips = [["", "일반"]];
-    if (article) chips.push(["@article", "지금 읽는 글"]);
+    const chips = [["", "전체에서 찾기"]];
+    if (article) chips.push(["@article", "지금 읽는 기사"]);
     for (const f of folders()) chips.push([f.id, "📁 " + f.name]);
     if (!chips.some(([id]) => id === scope)) scope = "";
     scopeName.textContent = chips.find(([id]) => id === scope)[1];
@@ -7326,17 +7532,38 @@ body .ui5 .ui5-scope>summary::before{content:none}
       ? [["쉽게 설명해 줘", "이 글을 쉽게 설명해 줘."], ["사실과 근거 정리", "이 글에서 확인된 사실과 근거, 아직 모르는 것을 나눠 정리해 줘."], ["후속 소식 찾기", "이 글 이후의 후속 보도나 정정이 있는지 웹에서 찾아 줘."]]
       : scope
       ? [["이 폴더 요약", "이 폴더 자료를 핵심만 요약해 줘."], ["후속 소식 찾기", "이 폴더 자료의 후속 보도나 정정이 있는지 웹에서 찾아 줘."], ["흐름과 쟁점 정리", "이 폴더 자료를 시간 순서와 쟁점으로 정리해 줘."]]
-      : [["오늘 볼 소식", "모아 둔 자료에서 지금 챙겨 볼 소식 3가지를 골라 줘."], ["관련 기사 찾기", "@관련 기사를 찾아 줘: "], ["링크 후속 챙기기", "@이 주소의 후속 업데이트를 챙겨 줘: https://"], ["기업 살펴보기", "@다음 회사의 최근 공시와 소식을 정리해 줘: "]];
+      : [["오늘 볼 소식", "모아 둔 자료에서 지금 챙겨 볼 소식 3가지를 골라 줘."], ["기업 살펴보기", "@다음 회사의 최근 공시와 소식을 정리해 줘: "]];
     return make("div", { class: "ui5-quick" }, ...ask.map(([label, text]) => button(label, {}, () => {
       if (text.startsWith("@")) { input.value = text.slice(1); input.focus(); } else submit(text);
     })));
   };
   const ERRORS = {
+    bad_url: "주소를 다시 확인해 주세요. http로 시작해야 해요.", unreadable: "기사를 읽지 못했어요. 로그인이나 결제가 필요하거나, 기사가 아닌 페이지일 수 있어요.",
     no_key: "아직 AI 키가 없어요.", bad_key: "AI 키가 맞지 않아요. .env 의 키를 확인해 주세요.",
     no_credit: "AI 사용 잔액이 없어요. Claude Console 에서 충전해 주세요.", rate_limited: "요청이 몰렸어요. 잠시 뒤 다시 해 주세요.",
     daily_limit: "오늘 쓸 수 있는 횟수를 다 썼어요.", busy: "다른 질문을 처리하는 중이에요. 잠시 뒤 다시 해 주세요.",
     refused: "이 질문에는 답할 수 없어요. 다르게 물어봐 주세요.", network: "AI 서버에 연결하지 못했어요. 인터넷을 확인해 주세요.",
     no_answer: "답을 받지 못했어요. 다시 물어봐 주세요.", lost: "앱 서버와 연결이 끊겼어요. 다시 보내 주세요."
+  };
+  // 질문을 고르면 저장하거나 바로 후속을 확인한다
+  const pickPart = (turn) => {
+    const chosen = () => turn.report.questions.filter((q) => turn.picked.includes(q));
+    const save = button("", {}, () => window.mangrooFolders?.addNote({ type: "case", id: turn.id, q: turn.report.title, a: reportText(turn.report),
+      report: turn.report, picked: chosen(), follow: turn.follow?.report || null, at: Date.now() }, "", (folder) => { turn.saved = folder.name; remember(turn); paintRead(); }));
+    const go = button(turn.follow ? "다시 확인하기" : "그래서 어떻게 됐어?", { class: "ui6-main" }, () => followCase(turn));
+    const refresh = () => { save.textContent = turn.saved ? "저장함" : "질문 저장"; save.disabled = !turn.picked.length || Boolean(turn.saved); go.disabled = !turn.picked.length || busy; };
+    const picks = turn.report.questions.map((q) => {
+      const pick = button(q, { class: "ui6-pick", "aria-pressed": String(turn.picked.includes(q)) }, () => {
+        turn.picked = turn.picked.includes(q) ? turn.picked.filter((x) => x !== q) : [...turn.picked, q];
+        if (turn.saved) { turn.saved = ""; turn.id = newId(); }   // 고른 질문이 달라지면 새로 저장할 수 있다
+        pick.setAttribute("aria-pressed", String(turn.picked.includes(q)));
+        remember(turn); refresh();
+      });
+      pick.disabled = busy;
+      return pick;
+    });
+    refresh();
+    return part("궁금한 질문을 골라 보세요", ...picks, make("div", { class: "ui6-acts" }, save, go));
   };
   const paint = () => {
     paintScope();
@@ -7345,13 +7572,12 @@ body .ui5 .ui5-scope>summary::before{content:none}
       make("p", {}, make("b", { text: "AI 도우미를 켜려면 키가 필요해요" })),
       make("p", { text: "앱 폴더의 .env 파일에서 ANTHROPIC_API_KEY= 뒤에 Claude API 키를 붙여 넣고 저장한 뒤, 이 창을 다시 열어 주세요." })));
     if (status === false) log.append(make("p", { class: "small", text: "앱 서버에 연결되어야 쓸 수 있어요." }));
-    if (!chat.length) log.append(make("p", { text: scope ? "고른 자료를 바탕으로 답해요." : "폴더를 고르거나, 그냥 물어보세요. 필요하면 웹에서도 찾아요." }), quick());
+    if (!chat.length) log.append(make("p", { text: scope ? "고른 자료를 바탕으로 답해요." : "소식이나 회사, 폴더에 모은 자료에 대해 물어보세요." }), quick());
     chat.forEach((turn, i) => {
       if (turn.role === "user") return log.append(make("div", { class: "ui5-q", text: turn.text }));
       const box = make("div", { class: "ui5-a" });
       renderAnswer(box, turn.text, turn.sources);
-      if (turn.steps?.length) box.append(make("details", { class: "ui3-fold" }, make("summary", { text: "AI가 확인한 과정 " + turn.steps.length }),
-        make("div", { class: "ui3-body" }, ...turn.steps.map((s) => make("p", { class: "small", text: s.label + (s.note ? " · " + s.note : "") })))));
+      box.append(stepFold(turn.steps));
       if (!turn.failed) {
         const save = button(turn.saved ? "📁 " + turn.saved + "에 저장함" : "이 답 폴더에 저장", { class: "ui5-small" }, () =>
           window.mangrooFolders?.addNote({ q: chat[i - 1]?.text.slice(0, 80) || "질문", a: turn.text, sources: turn.sources, at: Date.now() },
@@ -7367,56 +7593,187 @@ body .ui5 .ui5-scope>summary::before{content:none}
   const toEnd = () => { const last = log.querySelectorAll(".ui5-q"); if (last.length) log.scrollTop = last[last.length - 1].offsetTop - log.offsetTop - 8; };
   const context = () => {
     const item = (ev) => ({ event_id: ev.event_id, title: ev.title, date: ev.valid_at || "", source: ev.source_name || ev.source || "", url: ev.url || "", brief: ev.brief || "" });
-    if (scope === "@article" && article) return { id: "", name: "지금 읽는 글", items: [item(article)] };
+    if (scope === "@article" && article) return { id: "", name: "지금 읽는 기사", items: [item(article)], notes: article.notes || [] };
     const f = scopeFolder();
     return f ? { id: f.id, name: f.name, items: f.items.map(item), notes: f.notes.map((n) => ({ q: n.q, a: n.a })) } : null;
   };
+  // 하는 일을 그때그때 보여 주는 칸
+  const waiting = (text) => {
+    const line = make("p", { text }), steps = make("div");
+    const node = make("div", { class: "ui5-a", role: "status" }, line, steps);
+    node.show = (rows) => { steps.replaceChildren(stepList(rows)); line.textContent = "확인한 것을 보고 다음 할 일을 정하는 중…"; };
+    return node;
+  };
+  const lock = (on) => { busy = send.disabled = on; };
+  // 에이전트에게 일을 맡기고 끝날 때까지 지켜본다. 실패하면 던진다
+  async function run(payload, onSteps) {
+    const res = await fetch("/api/ai/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const started = await res.json();
+    if (!res.ok) throw new Error(started.error);
+    let state, shown = 0;
+    do {
+      await new Promise((r) => setTimeout(r, 1200));
+      const poll = await fetch("/api/ai/run?id=" + started.run_id, { cache: "no-store" });
+      if (!poll.ok) throw new Error("lost");
+      state = await poll.json();
+      if (state.steps.length > shown) { shown = state.steps.length; onSteps(state.steps); }
+    } while (state.state === "running");
+    if (state.state !== "done") throw new Error(state.error);
+    if (state.result.report?.kind === "unreadable") throw new Error("unreadable");
+    return { ...state.result, steps: state.steps };
+  }
+  const why = (e) => ERRORS[e.message] || "답을 가져오지 못했어요. 잠시 뒤 다시 해 주세요.";
+  const isLink = (text) => /^https?:\/\/\S+$/i.test(text);
+
   async function submit(question) {
     question = question.trim();
     if (!question || busy) return;
-    const history = chat.filter((t) => !t.failed).slice(-6).map((t) => ({ role: t.role, text: t.text }));
-    const folder = context(), folderId = folder?.id || "";
-    busy = send.disabled = true;
-    window.mangrooFolders?.logSearch(question, "ai");
-    chat.push({ role: "user", text: question });
     input.value = "";
+    if (isLink(question)) { dialog.close(); sortArticle(question); return; }   // 기사 결과는 홈 한 곳에서만 보여 준다
+    const history = chat.filter((t) => !t.failed).slice(-6).map((t) => ({ role: t.role, text: t.text }));
+    const folder = context();
+    window.mangrooFolders?.logSearch(question, "ai");
+    lock(true);
+    chat.push({ role: "user", text: question });
     paint();
-    const progress = make("div", { class: "ui5-a", role: "status" }, make("p", { text: "생각하는 중…" }));
+    const progress = waiting("무엇을 확인할지 생각하는 중…");
     log.append(progress);
     toEnd();
-    const answer = { role: "assistant", text: "", sources: [], steps: [], folder: folderId };
+    const answer = { role: "assistant", folder: folder?.id || "" };
     try {
-      const res = await fetch("/api/ai/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, history, folder }) });
-      const started = await res.json();
-      if (!res.ok) throw new Error(started.error);
-      let run;
-      do {
-        await new Promise((r) => setTimeout(r, 1200));
-        const poll = await fetch("/api/ai/run?id=" + started.run_id, { cache: "no-store" });
-        if (!poll.ok) throw new Error("lost");
-        run = await poll.json();
-        const last = run.steps[run.steps.length - 1];
-        if (last) progress.firstChild.textContent = last.label + (last.note ? " · " + last.note.slice(0, 40) : "") + " …";
-      } while (run.state === "running");
-      if (run.state !== "done") throw new Error(run.error);
-      Object.assign(answer, { text: run.result.answer, sources: run.result.sources, steps: run.steps });
-    } catch (e) {
-      answer.failed = true;
-      answer.text = ERRORS[e.message] || "답을 가져오지 못했어요. 잠시 뒤 다시 해 주세요.";
-      chat.push(answer);
-      input.value = question;
-    }
-    if (!answer.failed) chat.push(answer);
-    busy = send.disabled = false;
-    keep(); paint(); toEnd();
+      const done = await run({ question, history, folder }, progress.show);
+      Object.assign(answer, { text: done.answer, sources: done.sources, steps: done.steps });
+    } catch (e) { answer.failed = true; answer.text = why(e); input.value = question; }
+    chat.push(answer);
+    lock(false);
+    keep(); paint(); toEnd(); paintRead();
     window.mangrooFolders?.reload();   // 도우미가 지켜보기에 올렸을 수 있다
   }
+
+  // ---- 홈: 로고와 주소 칸 → 구분 결과 → 뒷이야기 ----
+  const CASES = "mangroo.cases.v1";
+  const newId = () => "c" + Date.now().toString(36);
+  let cases = [], page = "home", now = null, wait = null, problem = "", wiping = false;
+  try { const v = JSON.parse(localStorage.getItem(CASES)); if (Array.isArray(v)) cases = v.filter((c) => c?.report?.questions); } catch (e) {}
+  const storeCases = () => { try { localStorage.setItem(CASES, JSON.stringify(cases)); } catch (e) {} };
+  const remember = (turn) => { cases = [turn, ...cases.filter((c) => c.report.url !== turn.report.url)].slice(0, 10); storeCases(); };
+
+  const art = $("#ui7Art").content;
+  const omni = $("#analyzeInput"), omniForm = $("#analyzeForm");
+  const notice = make("p", { class: "ui7-problem", role: "alert" });
+  const recentCases = make("section", { class: "ui7-recent" });
+  const gear = button("", { class: "ui8-gear", "aria-label": "설정" }, () => $("#settingsOpen").click());
+  gear.append(make("i", { "data-lucide": "settings" }));
+  const homeBox = make("div", { class: "ui7-home" }, make("div", { class: "ui7-brand" }, gear, art.querySelector(".ui7-tower").cloneNode(true),
+    make("h1", {}, art.querySelector(".ui7-word").cloneNode(true)), make("p", { text: "기사를 쉽게 정리하고, 그 뒤 소식까지 찾아드려요" })), omniForm, notice, recentCases);
+  const help = $(".ui2-help");
+  if (help) omniForm.after(help);
+  const back = button("‹ 홈으로", { class: "ui4-link" }, () => show(wait ? "case" : "home"));
+  const bar = make("div", { class: "ui7-bar" }, back, art.querySelector(".ui7-word").cloneNode(true));
+  const caseBox = make("div", { class: "ui7-case" });
+  $("#panel-analyze").before(make("section", { class: "ui7", "aria-label": "홈" }, homeBox, bar, caseBox));
+  omni.setAttribute("placeholder", "기사 주소를 붙여 넣으세요");
+  omni.setAttribute("aria-label", "기사 주소나 질문");
+  $("#analyzeSubmit").textContent = "살펴보기";
+  $("#analyzeSubmit").setAttribute("aria-label", "기사 살펴보기");
+
+  function paintRead() {
+    document.body.dataset.read = page;
+    homeBox.hidden = page !== "home";
+    bar.hidden = page === "home";
+    caseBox.hidden = page !== "case";
+    back.hidden = page === "case" && Boolean(wait);
+    notice.textContent = problem;
+    notice.hidden = !problem;
+    recentCases.hidden = !cases.length;
+    recentCases.replaceChildren(make("div", { class: "ui7-row" }, make("h2", { text: "최근 본 기사" }),
+      button(wiping ? "한 번 더 누르면 지워요" : "지우기", { class: "ui4-link" }, () => { if (wiping) { cases = []; storeCases(); } wiping = !wiping; paintRead(); })),
+      ...cases.slice(0, 3).map((c) => {
+        const row = button("", { class: "ui7-item" }, () => { now = c; show("case"); });
+        row.append(make("b", { text: c.report.title }), make("small", { text: (c.report.date || "날짜 모름") + (c.follow ? " 기사 · 뒷소식 확인함" : " 기사") }));
+        row.disabled = Boolean(wait);
+        return row;
+      }));
+    caseBox.replaceChildren();
+    if (page !== "case") return;
+    if (now) {
+      const card = make("article", { class: "ui5-a" });
+      renderReport(card, now.report);
+      card.append(pickPart(now), stepFold(now.steps));
+      caseBox.append(card);
+    }
+    if (now?.follow && !wait) {
+      const card = make("article", { class: "ui5-a ui7-after" }, make("h2", { text: "그래서 어떻게 됐어?" }));
+      renderReport(card, now.follow.report);
+      card.append(stepFold(now.follow.steps));
+      caseBox.append(card);
+    }
+    if (wait) caseBox.append(wait);
+    if (problem) caseBox.append(make("p", { class: "ui7-problem", role: "alert", text: problem }));
+    if (now && !wait) caseBox.append(button("✨ 이 기사로 더 묻기", { class: "ui6-wide" }, () => open("@article")));
+  }
+  function show(next) { page = next; problem = ""; wiping = false; paintRead(); window.scrollTo(0, 0); }
+  const lookAt = (node) => { if (page === "case" && node) window.scrollTo(0, node.getBoundingClientRect().top + window.scrollY - 64); };
+  const BUSY = "다른 일을 하는 중이에요. 끝난 뒤 다시 눌러 주세요.";
+
+  async function sortArticle(url) {
+    if (busy) { show(wait ? "case" : "home"); problem = BUSY; omni.value = url; paintRead(); return; }
+    now = null; wait = waiting("기사를 읽는 중…"); lock(true);
+    show("case");
+    let failed = "";
+    try {
+      const done = await run({ mode: "sort", url }, wait.show);
+      now = { id: newId(), report: done.report, steps: done.steps, picked: [], saved: "", follow: null };
+      remember(now);
+    } catch (e) { failed = why(e); omni.value = url; }
+    wait = null; lock(false);
+    if (failed && page === "case") page = "home";
+    problem = failed;
+    paintRead();
+  }
+  async function followCase(turn) {
+    if (busy) { problem = BUSY; paintRead(); return; }
+    now = turn; wait = waiting("기사 뒤에 나온 소식을 찾는 중…"); problem = ""; lock(true);
+    page = "case"; paintRead(); lookAt(wait);
+    const picked = turn.report.questions.filter((q) => turn.picked.includes(q));
+    try {
+      const done = await run({ mode: "follow", case: { ...turn.report, questions: picked } }, wait.show);
+      turn.follow = { report: done.report, steps: done.steps };
+      window.mangrooFolders?.setFollow(turn.id, done.report);   // 저장해 둔 질문이면 폴더에도 남긴다
+      remember(turn);
+    } catch (e) { problem = why(e); }
+    wait = null; lock(false);
+    paintRead();
+    lookAt(problem ? caseBox.querySelector(".ui7-problem") : caseBox.querySelector(".ui7-after"));
+  }
+  // 폴더에 저장한 질문에서 바로 확인하기
+  function follow(note) {
+    const known = cases.find((c) => c.id === note.id);
+    followCase(known || { id: note.id, report: note.report, steps: [], picked: note.picked, saved: "폴더", follow: note.follow ? { report: note.follow, steps: [] } : null });
+  }
+  // AI 도우미에게 넘길, 지금 읽는 기사
+  const reading = () => {
+    if (page === "article") return window.mangrooVault?.current() || null;
+    if (page !== "case" || !now) return null;
+    const r = now.report;
+    return { event_id: "web:" + r.url, title: r.title, url: r.url, valid_at: r.date, source_name: r.outlet,
+      brief: [r.summary, r.missing, r.other_view].filter(Boolean).join("\n"),
+      notes: [{ q: "확정된 내용", a: r.settled.join(" / ") }, { q: "아직 확정 안 된 내용", a: r.open.join(" / ") },
+        ...(now.follow?.report.results || []).map((x) => ({ q: x.question, a: x.status + ": " + x.answer + " " + x.url }))] };
+  };
+  window.mangrooRead = {
+    home: () => show("home"),
+    article: () => show("article"),
+    tab: (again) => { if (again && !wait) show("home"); else window.scrollTo(0, 0); }
+  };
+  paintRead();
+
   form.addEventListener("submit", (e) => { e.preventDefault(); submit(input.value); });
   // 한글 조합 중의 Enter 는 보내지 않는다
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(input.value); } });
 
   async function open(folderId, draft) {
-    article = window.mangrooVault?.current() || null;
+    article = reading();
     if (folderId !== undefined) scope = folderId;
     document.querySelectorAll("dialog[open]").forEach((d) => d.close());
     paint();
@@ -7426,24 +7783,29 @@ body .ui5 .ui5-scope>summary::before{content:none}
     try { status = await (await fetch("/api/ai/status", { cache: "no-store" })).json(); } catch (e) { status = false; }
     if (!busy) { paint(); toEnd(); }
   }
-  window.mangrooAI = { open, render: renderAnswer };
+  window.mangrooAI = { status: STATUS, open, render: renderAnswer, renderReport, follow };
 
-  // 위쪽 붙여넣기 칸은 AI 도우미로 잇는다
-  const omni = $("#analyzeInput");
-  if (omni) {
-    omni.setAttribute("placeholder", "주소나 질문을 AI에게");
-    document.addEventListener("submit", (e) => {
-      if (e.target.id !== "analyzeForm") return;
-      e.preventDefault(); e.stopImmediatePropagation();
-      const value = omni.value.trim();
-      omni.value = "";
-      open("").then(() => {
-        if (!value) return;
-        const question = /^https?:\/\/\S+$/.test(value) ? value + " 이 페이지를 읽고 요약해 줘." : value;
-        if (status && status.ready) submit(question); else { input.value = question; }
-      });
-    }, true);
-  }
+  // 복사한 지 오래된 글은 iOS 가 말없이 막는다. 고장처럼 보이지 않게 이유를 알린다
+  omni.addEventListener("paste", (e) => {
+    if (e.clipboardData?.getData("text") || e.clipboardData?.getData("text/uri-list")) return;
+    problem = "붙여넣을 글을 받지 못했어요. 링크를 다시 복사한 뒤 바로 붙여 넣어 주세요."; paintRead();
+  });
+  omni.addEventListener("input", () => { if (problem) { problem = ""; paintRead(); } });
+  // 주소는 홈에서 나누고, 질문은 AI 도우미로 잇는다
+  document.addEventListener("submit", (e) => {
+    if (e.target !== omniForm) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const value = omni.value.trim();
+    if (!value) { omni.focus(); return; }
+    omni.value = ""; omni.blur();
+    if (isLink(value)) { sortArticle(value); return; }
+    open("").then(() => { if (status && status.ready) submit(value); else input.value = value; });
+  }, true);
+
+  // 숨긴 브리핑 화면이 글자 키나 스페이스로 갑자기 열리지 않게 한다
+  window.addEventListener("keydown", (e) => {
+    if (/^[1-5jk ]$/i.test(e.key) && !e.metaKey && !e.ctrlKey && !$("dialog[open]") && !e.target.closest?.("input,textarea,select,button,summary,a,[contenteditable]")) e.stopImmediatePropagation();
+  }, true);
 
   // 읽기 화면에서 바로 묻기
   const actions = $(".ui3-actions");

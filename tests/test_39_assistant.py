@@ -132,6 +132,7 @@ class AssistantTest(unittest.TestCase):
         self.assertFalse(none.status()["ready"])
         one = ai.Assistant(self.service.index, self.service.ledger, runtime, send=Scripted(text("ok")),
                            env=lambda: {**ENV, "MANGROO_AI_DAILY": "1"})
+        self.assertEqual((one.status()["limit"], one.status()["left_today"]), (1, 1))
         run_id = one.start({"question": "a"})
         for _ in range(100):
             if one.get(run_id)["state"] != "running":

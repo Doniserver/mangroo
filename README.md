@@ -38,8 +38,13 @@ python3 scripts/validate_sources.py
 
 ## AI 도우미 (개선판)
 
+기사 주소를 넣으면 AI 에이전트가 **확정된 내용과 아직 확정 안 된 내용**을 나누고 확인할 질문 3개를 건넨다. 고른 질문을 폴더에 저장해 두고
+나중에 **"그래서 어떻게 됐어?"** 를 누르면, 기사 뒤에 나온 공시와 소식을 찾아 그때와 지금을 비교한다.
+어떤 도구(전자공시, 웹 검색, 웹 페이지 읽기)를 어떤 순서로 쓸지는 모델이 정한다. 코드는 `src/mangroo/missions.py`, `assistant.py`, `filings.py`.
+전자공시를 쓰려면 `.env` 의 `OPENDART_API_KEY=` 에 키를 넣는다. 없으면 웹에서만 찾는다.
+
 1. `.env` 파일의 `ANTHROPIC_API_KEY=` 뒤에 Claude API 키를 붙여 넣고 저장한다. 서버를 다시 켤 필요는 없다.
-2. `python3 scripts/serve.py` 로 켠 뒤 `app.html` 의 "AI 도우미"를 연다.
+2. `python3 scripts/serve.py` 로 켠 뒤 `app.html` 의 "홈" 탭에 기사 주소를 넣는다. 자유로운 질문은 "AI 도우미"에서 한다.
 
 - 모델은 `MANGROO_CLAUDE_MODEL`(기본 `claude-sonnet-5-6`), 하루 질문 수는 `MANGROO_AI_DAILY`(기본 50)로 바꾼다.
 - API 는 사용한 만큼 요금이 나온다. 웹 검색은 검색 요금이 따로 붙는다.

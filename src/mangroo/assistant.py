@@ -18,8 +18,10 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+from mangroo import missions
 from mangroo.config import APP_ROOT
 from mangroo.engine.diff_xray import build_revision_diff
+from mangroo.filings import RCEPT_RE, FilingError, Filings, viewer_url
 from mangroo.security import fence_untrusted_doc
 from mangroo.webfetch import extract, fetch_page
 
@@ -33,6 +35,7 @@ MAX_FOLDER_ITEMS = 30
 MAX_WATCHES = 30
 DAILY_DEFAULT = 50  # 하루 질문 수 상한(비용 보호). MANGROO_AI_DAILY 로 바꾼다.
 PAGE_CHARS = 3000
+FILING_CHARS = 8000
 _URL_RE = re.compile(r"https?://[^\s<>\"'“”)\]]+")
 
 SYSTEM_PROMPT = """너는 공시·입찰·정책 소식을 추적하는 MANGROO 앱의 AI 도우미다. 사용자는 전문가가 아니다.
@@ -105,6 +108,17 @@ def _text(value: Any, limit: int) -> str:
 
 def clean_request(payload: dict[str, Any]) -> dict[str, Any]:
     """화면에서 온 값은 모두 길이와 모양을 다시 맞춘다."""
+    mode = payload.get("mode") if payload.get("mode") in ("sort", "follow") else "ask"
+    if mode == "sort":
+        url = missions.clean_url(payload.get("url"))
+        if not url:
+            raise AssistantError("bad_url")
+        return {"mode": mode, "url": url, "question": url, "history": [], "folder": None}
+    if mode == "follow":
+        case = missions.clean_case(payload.get("case"))
+        if not case["questions"]:
+            raise AssistantError("empty")
+        return {"mode": mode, "case": case, "question": case["url"], "history": [], "folder": None}
     question = " ".join(_text(payload.get("question"), 2000).split())
     if not question:
         raise AssistantError("empty")
@@ -127,7 +141,7 @@ def clean_request(payload: dict[str, Any]) -> dict[str, Any]:
         ]
         folder = {"id": _text(folder.get("id"), 40), "name": _text(folder.get("name"), 40),
                   "items": items, "notes": notes}
-    return {"question": question, "history": history, "folder": folder}
+    return {"mode": mode, "question": question, "history": history, "folder": folder}
 
 
 # ---- 지켜보는 링크 ----
@@ -244,13 +258,16 @@ SERVER_TOOLS = [
 ]
 STEP_LABELS = {
     "search_collected": "모아 둔 자료 검색", "read_collected": "자료 읽기", "list_watches": "지켜보는 링크 확인",
-    "watch_page": "지켜보기에 추가", "web_search": "웹 검색", "web_fetch": "웹 페이지 읽기",
+    "watch_page": "지켜보기에 추가", "search_filings": "전자공시 찾기", "read_filing": "전자공시 원문 읽기", "web_search": "웹 검색", "web_fetch": "웹 페이지 읽기",
 }
 
 
 class Toolbox:
-    def __init__(self, request: dict[str, Any], index: Any, ledger: Any, watches: Watches) -> None:
-        self.index, self.ledger, self.watches = index, ledger, watches
+    def __init__(self, request: dict[str, Any], index: Any, ledger: Any, watches: Watches,
+                 filings: Filings | None = None) -> None:
+        self.index, self.ledger, self.watches, self.filings = index, ledger, watches, filings
+        self.mode = request.get("mode") or "ask"
+        self.article_date = (request.get("case") or {}).get("date") or ""  # 구분하기에서는 기사를 읽은 뒤 채운다
         folder = request["folder"] or {}
         self.folder_id = folder.get("id") or ""
         allowed = request["question"] + " " + " ".join(h["content"] for h in request["history"] if h["role"] == "user")
@@ -258,6 +275,37 @@ class Toolbox:
         self.allowed_urls = {u.rstrip(".,!?") for u in _URL_RE.findall(allowed)}
         self.allowed_urls |= {i["url"] for i in folder.get("items") or [] if i.get("url")}
         self.used: list[dict[str, str]] = []
+
+    def _filing_window(self, start: str, end: str) -> tuple[str, str]:
+        """조회 기간. 구분하기는 기사 날짜까지, 후속 확인은 기사 날짜부터로 코드가 막는다."""
+        today = time.strftime("%Y-%m-%d")
+        start, end = missions.clean_date(start), missions.clean_date(end) or today
+        if self.mode == "sort":
+            if not self.article_date:
+                raise FilingError("기사 날짜를 몰라 조회하지 않았다. 기사 뒤의 일이 섞일 수 있다")
+            end = min(end, self.article_date)
+        if self.mode == "follow" and self.article_date:
+            start = max(start, self.article_date)
+        start = start or f"{int(end[:4]) - 3}{end[4:8]}01"
+        if start > end:
+            raise FilingError(f"조회할 수 있는 기간이 아니다. 기사 날짜는 {self.article_date}")
+        return start.replace("-", ""), end.replace("-", "")
+
+    def _filing_list(self, args: dict[str, Any]) -> str:
+        start, end = self._filing_window(args.get("start"), args.get("end"))
+        name, rows = self.filings.search(_text(args.get("company"), 60), start, end, _text(args.get("keyword"), 40))
+        lines = [f"{name} 공시 {start}~{end}: {len(rows)}건 (최신순, 최대 40건 표시)"]
+        lines += [f"{r['date']} 접수번호={r['rcept_no']} {r['title']}" for r in rows[:40]]
+        return fence_untrusted_doc("\n".join(lines), source="dart")
+
+    def _filing_text(self, rcept_no: str) -> str:
+        if not RCEPT_RE.fullmatch(rcept_no):
+            raise FilingError("접수번호는 숫자 14자리다")
+        if self.mode == "sort" and rcept_no[:8] > self.article_date.replace("-", ""):
+            raise FilingError("기사 날짜 뒤의 공시라 읽지 않았다")
+        text, url = self.filings.read(rcept_no), viewer_url(rcept_no)
+        self.used.append({"title": "전자공시 " + text.split("\n", 1)[0][:80], "url": url})
+        return f"주소: {url}\n" + fence_untrusted_doc(text[:FILING_CHARS], source="dart")
 
     def run(self, name: str, args: dict[str, Any]) -> tuple[str, bool]:
         """(결과 글, 실패 여부)."""
@@ -295,8 +343,12 @@ class Toolbox:
                     return "사용자가 말했거나 폴더에 있는 주소만 지켜볼 수 있다. 사용자에게 주소를 물어봐라.", True
                 row = self.watches.add(url, self.folder_id)
                 return f"지켜보기에 올렸다: {row['title']}", False
+            if name == "search_filings" and self.filings:
+                return self._filing_list(args), False
+            if name == "read_filing" and self.filings:
+                return self._filing_text(_text(args.get("rcept_no"), 20).strip()), False
             return "없는 도구다.", True
-        except AssistantError as exc:
+        except (AssistantError, FilingError) as exc:
             return f"하지 못했다 ({exc}).", True
         except Exception:
             return "도구 실행에 실패했다.", True
@@ -315,16 +367,44 @@ def first_message(request: dict[str, Any], today: str) -> str:
     return "\n\n".join(parts)
 
 
+def mission_for(request: dict[str, Any], toolbox: Toolbox, read: Callable[[str], tuple[bytes, str]],
+                on_step: Callable[[dict[str, str]], None]) -> dict[str, Any]:
+    """임무마다 다른 것: 지시, 첫 글, 도구 목록, 마무리 도구와 결과 다듬기."""
+    today = time.strftime("%Y-%m-%d")
+    filing_tools = missions.FILING_TOOLS if toolbox.filings else []
+    if request["mode"] == "sort":
+        try:
+            article = missions.read_article(request["url"], *read(request["url"]), today)
+            article = article if len(article["text"]) >= 200 else None
+        except Exception:  # 막힌 주소, 접속 실패. 모델이 웹 도구로 다시 읽어 본다.
+            article = None
+        if article:
+            toolbox.article_date = article["date"]
+            on_step({"label": "기사 읽기", "note": article["outlet"] or article["title"][:40]})
+        return {"system": missions.SORT_PROMPT, "message": missions.sort_message(request["url"], article, today),
+                "tools": [*filing_tools, *SERVER_TOOLS, missions.SAVE_SORTED], "finish": "save_sorted",
+                "report": lambda given, _known: missions.finish_sort(given, request["url"], article)}
+    if request["mode"] == "follow":
+        case = request["case"]
+        return {"system": missions.FOLLOW_PROMPT, "message": missions.follow_message(case, today),
+                "tools": [*filing_tools, *SERVER_TOOLS, missions.SAVE_FOLLOWUP], "finish": "save_followup",
+                "report": lambda given, known: missions.finish_follow(given, case, known)}
+    return {"system": SYSTEM_PROMPT, "message": first_message(request, today),
+            "tools": [*CLIENT_TOOLS, *filing_tools, *SERVER_TOOLS], "finish": "", "report": None}
+
+
 def run_assistant(request: dict[str, Any], toolbox: Toolbox, env: dict[str, str],
                   on_step: Callable[[dict[str, str]], None],
                   send: Callable[..., dict[str, Any]] = post_claude,
-                  clock: Callable[[], float] = time.monotonic) -> dict[str, Any]:
+                  clock: Callable[[], float] = time.monotonic,
+                  read: Callable[[str], tuple[bytes, str]] = fetch_page) -> dict[str, Any]:
+    mission = mission_for(request, toolbox, read, on_step)
     model = env.get("MANGROO_CLAUDE_MODEL") or DEFAULT_MODEL
     messages: list[dict[str, Any]] = list(request["history"])
-    messages.append({"role": "user", "content": first_message(request, time.strftime("%Y-%m-%d"))})
+    messages.append({"role": "user", "content": mission["message"]})
     body: dict[str, Any] = {
-        "model": model, "max_tokens": MAX_TOKENS, "system": SYSTEM_PROMPT, "messages": messages,
-        "tools": CLIENT_TOOLS + SERVER_TOOLS, "cache_control": {"type": "ephemeral"},
+        "model": model, "max_tokens": MAX_TOKENS, "system": mission["system"], "messages": messages,
+        "tools": mission["tools"], "cache_control": {"type": "ephemeral"},
     }
     if not model.startswith("claude-haiku"):
         body["output_config"] = {"effort": "medium"}
@@ -334,7 +414,7 @@ def run_assistant(request: dict[str, Any], toolbox: Toolbox, env: dict[str, str]
     found: dict[str, str] = {}
     started = clock()
     stopped = "limit"
-    for _ in range(MAX_REQUESTS):
+    for turn in range(MAX_REQUESTS):
         left = MAX_SECONDS - (clock() - started)
         if left <= 0:
             break
@@ -358,6 +438,9 @@ def run_assistant(request: dict[str, Any], toolbox: Toolbox, env: dict[str, str]
                 for hit in block["content"]:
                     if hit.get("url"):
                         found.setdefault(hit["url"], hit.get("title") or hit["url"])
+            elif kind == "web_fetch_tool_result" and isinstance(block.get("content"), dict):
+                if block["content"].get("url"):  # 오류 응답에는 주소가 없다
+                    found.setdefault(block["content"]["url"], block["content"]["url"])
         if piece.strip():
             texts.append(piece.strip())
         if reply.get("container"):
@@ -365,6 +448,17 @@ def run_assistant(request: dict[str, Any], toolbox: Toolbox, env: dict[str, str]
         reason = reply.get("stop_reason")
         if reason == "refusal":
             raise AssistantError("refused")
+        if mission["finish"] and reason == "tool_use":
+            final = next((b for b in content if b.get("type") == "tool_use" and b.get("name") == mission["finish"]), None)
+            given = final.get("input") if final else None
+            known = {*found, *cited, *(u["url"] for u in toolbox.used)}
+            report = mission["report"](given, known) if isinstance(given, dict) else None
+            if report:
+                return {"report": report, "answer": "", "sources": [], "model": model}
+        if mission["finish"] and reason not in ("tool_use", "pause_turn") and content and turn < MAX_REQUESTS - 1:
+            messages.append({"role": "assistant", "content": content})
+            messages.append({"role": "user", "content": f"글로 답하지 말고 {mission['finish']} 도구를 불러 마무리해라."})
+            continue
         if reason not in ("tool_use", "pause_turn"):
             stopped = reason or "end_turn"
             break
@@ -375,12 +469,20 @@ def run_assistant(request: dict[str, Any], toolbox: Toolbox, env: dict[str, str]
                 if block.get("type") != "tool_use":
                     continue
                 given = block.get("input") if isinstance(block.get("input"), dict) else {}
+                if block.get("name") == mission["finish"]:  # 여기까지 왔으면 쓸 수 없는 결과다
+                    results.append({"type": "tool_result", "tool_use_id": block["id"], "is_error": True,
+                                    "content": "빠진 칸이 있다. 모든 칸을 채워 다시 불러라."})
+                    continue
                 output, failed = toolbox.run(block.get("name"), given)
                 on_step({"label": STEP_LABELS.get(block.get("name"), "도구"),
-                         "note": _text(given.get("query") or given.get("url"), 120)})
+                         "note": _text(given.get("why") or given.get("query") or given.get("url"), 120)})
                 results.append({"type": "tool_result", "tool_use_id": block["id"], "content": output,
                                 "is_error": failed})
+            if mission["finish"] and turn >= MAX_REQUESTS - 3:
+                results.append({"type": "text", "text": f"이제 더 찾지 말고 지금까지 확인한 것으로 {mission['finish']} 도구를 불러라."})
             messages.append({"role": "user", "content": results})
+    if mission["finish"]:
+        raise AssistantError("no_answer")
     answer = "\n\n".join(texts)
     if not answer:
         raise AssistantError("no_answer")
@@ -407,6 +509,7 @@ class Assistant:
                  env: Callable[[], dict[str, str]] = load_env) -> None:
         self.index, self.ledger, self.send, self.env = index, ledger, send, env
         self.watches = Watches(runtime_dir / "watches.json")
+        self.corps_path = runtime_dir / "dart_corps.json"
         self.usage_path = runtime_dir / "ai_usage.json"
         self.lock = threading.Lock()
         self.runs: dict[str, dict[str, Any]] = {}
@@ -422,7 +525,7 @@ class Assistant:
         env = self.env()
         limit = self._limit(env)
         return {"ready": bool(env.get("ANTHROPIC_API_KEY")), "model": env.get("MANGROO_CLAUDE_MODEL") or DEFAULT_MODEL,
-                "left_today": max(0, limit - self._used_today())}
+                "left_today": max(0, limit - self._used_today()), "limit": limit}
 
     @staticmethod
     def _limit(env: dict[str, str]) -> int:
@@ -453,7 +556,8 @@ class Assistant:
 
         def work() -> None:
             try:
-                toolbox = Toolbox(request, self.index, self.ledger, self.watches)
+                toolbox = Toolbox(request, self.index, self.ledger, self.watches,
+                                  Filings(env["OPENDART_API_KEY"], self.corps_path) if env.get("OPENDART_API_KEY") else None)
                 run["result"] = run_assistant(request, toolbox, env, run["steps"].append, send=self.send)
                 run["state"] = "done"
             except AssistantError as exc:
