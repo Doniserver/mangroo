@@ -6538,14 +6538,15 @@ body.ui-v2 .article-tools button[hidden]{display:none}
 .ui2-row span{font-size:13px;color:var(--ink2)}
 .ui2-nav{display:none}
 @media (max-width:899px){
-  .ui2-nav{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;z-index:30;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;padding:0 6px;background:var(--surface);border:1px solid var(--line);border-radius:33px;box-shadow:0 8px 24px rgba(var(--shadow-c),.16)}
+  .ui2-nav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;z-index:30;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;padding:0 6px;background:var(--surface);border:1px solid var(--line);border-radius:33px;box-shadow:0 8px 24px rgba(var(--shadow-c),.16)}
   .ui2-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:64px;border:0;background:none;font:inherit;font-size:12px;line-height:1.2;color:var(--ink2);cursor:pointer}
   .ui2-nav button[aria-current="page"]{color:var(--teal);font-weight:700}
   .ui2-nav svg{width:22px;height:22px}
-  /* 가운데 AI 도우미: 바 위로 떠오른 원형 버튼 */
-  .ui2-nav button:nth-child(2){justify-content:flex-end;padding-bottom:10px;color:var(--teal);font-weight:700}
-  .ui2-nav button:nth-child(2) svg{box-sizing:border-box;width:60px;height:60px;flex:none;margin-top:-26px;padding:15px;border-radius:50%;color:var(--accent-ink);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 82%,#fff),var(--teal));box-shadow:0 0 0 6px var(--surface),0 8px 16px rgba(var(--shadow-c),.28)}
-  .ui2-nav button:nth-child(2):active svg{transform:scale(.95)}
+  /* 네 탭은 같은 크기로 두고, 지금 있는 탭만 색 알약으로 알린다 */
+  .ui2-nav svg{box-sizing:content-box;padding:4px 14px;border-radius:999px}
+  .ui2-nav button[aria-current="page"] svg{background:var(--accent-soft)}
+  .ui2-nav button{position:relative}
+  .ui2-nav button[data-dot]::after{content:"";position:absolute;top:9px;left:calc(50% + 9px);width:9px;height:9px;border:2px solid var(--surface);border-radius:50%;background:#c8452f}
   body.ui-v2{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
   body.ui-v2 dialog.drawer:not(#toolsDrawer){padding-bottom:calc(100px + env(safe-area-inset-bottom))}
   body.ui-v2 :is(#vaultOpen,#settingsOpen){display:none}
@@ -6577,6 +6578,7 @@ body.ui-v2 .article-tools button[hidden]{display:none}
     spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 15l.9 2.6L21.5 18.5l-2.6.9L18 22l-.9-2.6-2.6-.9 2.6-.9z",
     folder: "M3 6.500A1.500 1.500 0 014.500 5H9l2 2.500h8.500A1.500 1.500 0 0121 9v8.500a1.500 1.500 0 01-1.500 1.500h-15A1.500 1.500 0 013 17.500z",
     settings: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z",
+    news: "M3 12a9 9 0 109-9 9 9 0 00-7 3.400M4.500 3v4h4M12 7.500V12l3.200 2",
     home: "M4 11l8-7 8 7M6 9.500V20h4.500v-5.500h3V20H18V9.500",
     search: "M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l4 4", read: "M4 5h6a2 2 0 012 2v13a2 2 0 00-2-2H4zM20 5h-6a2 2 0 00-2 2v13a2 2 0 012-2h6z"
   };
@@ -6595,16 +6597,17 @@ body.ui-v2 .article-tools button[hidden]{display:none}
   const closeAll = () => document.querySelectorAll("dialog[open]").forEach((d) => d.close());
 
   // 브리핑은 탭에서만 뺐다. 되살리려면 ["today", "브리핑", "radar"] 를 다시 넣는다
-  const TABS = [["read", "홈", "home"], ["ai", "AI 도우미", "spark"], ["vault", "폴더함", "folder"]];
+  const TABS = [["read", "홈", "home"], ["news", "뒷소식", "news"], ["ai", "AI 도우미", "spark"], ["vault", "폴더함", "folder"]];
   const GO = {
     read: () => { const here = !$("dialog[open]"); closeAll(); window.mangrooRead?.tab(here); },
     vault: () => { closeAll(); $("#vaultOpen").click(); },
-    ai: () => { closeAll(); window.mangrooAI?.open(); }
+    ai: () => { closeAll(); window.mangrooAI?.open(); },
+    news: () => { closeAll(); window.mangrooNews?.open(); }
   };
   const nav = (current) => {
     const bar = make("nav", { class: "ui2-nav", "aria-label": "주요 화면" });
     for (const [id, label, icon] of TABS) {
-      const button = make("button", { type: "button" }, svg(icon), make("span", { text: label }));
+      const button = make("button", { type: "button", "data-tab": id }, svg(icon), make("span", { text: label }));
       if (id === current) button.setAttribute("aria-current", "page");
       button.addEventListener("click", GO[id]);
       bar.append(button);
@@ -6618,7 +6621,7 @@ body.ui-v2 .article-tools button[hidden]{display:none}
 
   // 사용법은 설정에서 볼 때만 첫 화면에 나온다
   const help = make("aside", { class: "ui2-help", "aria-label": "사용법", hidden: "" },
-    make("p", { text: "기사 주소를 넣으면 요약과 함께 확정된 내용, 아직 확정 안 된 내용을 정리해 드려요. 궁금한 질문을 골라 저장해 두고, 나중에 ‘그래서 어떻게 됐어?’를 눌러 보세요." }));
+    make("p", { text: "기사 주소를 넣으면 요약과 함께 확정된 내용, 아직 확정 안 된 내용을 정리해 드려요. 폴더에 담고 ‘매일 아침 7시 업데이트’를 켜면, 달라진 내용이 ‘뒷소식’에 모여요." }));
   const ok = make("button", { type: "button", text: "알겠어요" });
   ok.addEventListener("click", () => { help.hidden = true; });
   help.append(ok);
@@ -6905,11 +6908,11 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
   const layout = button("", { class: "ui4-mini" }, () => { pref.list = !pref.list; keep(); render(); });
   const tools = make("div", { class: "ui4-tools" },
     picker("폴더 정렬", [["made", "최신순"], ["name", "이름순"], ["count", "기사 많은 순"]], pref.folders, (v) => { pref.folders = v; }),
-    layout, button("＋ 새 폴더", { class: "ui4-mini ui4-add" }, () => openSheet([])));
+    layout, button("＋ 폴더 만들기", { class: "ui4-mini ui4-add" }, () => openSheet([])));
   search.after(tools, tiles, recent, looseBox, allHead, view);
   list.after(pickBar);
 
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(folders)); } catch (e) {} };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(folders)); } catch (e) {} pushChanges(); };
   const folderOf = (id) => folders.find((f) => f.items.some((i) => i.event_id === id));
   // 한 기사는 폴더 하나에만 둔다. target 이 없으면 빼기만 한다.
   const place = (items, target) => {
@@ -6933,10 +6936,10 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
   // onPick 이 있으면 기사를 옮기지 않고 고른 폴더만 알려 준다(답 저장용).
   function openSheet(items, done, onPick) {
     const picking = Boolean(onPick);
-    const finish = (folder) => { if (picking) onPick(folder); else if (items.length) place(items, folder); render(); sheet.close(); done && done(); };
+    const finish = (folder) => { if (picking) onPick(folder); else if (items.length) place(items, folder); else openId = folder.id; render(); sheet.close(); done && done(); };
     const choose = picking || items.length > 0;
-    const title = make("h2", { id: "ui4SheetTitle", text: choose ? "어느 폴더에 담을까요?" : "새 폴더" });
-    const input = make("input", { class: "ui4-input", maxlength: "20", placeholder: "새 폴더 이름", "aria-label": "새 폴더 이름" });
+    const title = make("h2", { id: "ui4SheetTitle", text: choose ? "어느 폴더에 담을까요?" : "폴더 만들기" });
+    const input = make("input", { class: "ui4-input", maxlength: "20", placeholder: "예: 반도체, 삼성전자, SK온", "aria-label": "새 폴더 이름" });
     const form = make("form", {}, input, make("button", { type: "submit", class: "ui4-go", text: choose ? "새 폴더 만들어 담기" : "만들기" }));
     form.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -7004,24 +7007,96 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
     if (watchNote) box.append(make("p", { class: "small", role: "status", text: watchNote }));
     return box;
   };
-  // 저장한 질문: 기사에서 고른 질문과, 나중에 찾은 답
-  const isCase = (n) => n.type === "case" && n.report;
+  // ---- 매일 아침 7시 업데이트: 켠 폴더만 서버에 알려 두고, 찾은 소식을 받아 온다 ----
+  let updates = [], updateNote = "", timer = 0;
+  const pushed = new Map(), gone = new Set();
+  const updateOf = (id) => updates.find((u) => u.id === id);
+  const forServer = (folder, auto) => ({ id: folder.id, name: folder.name, auto,
+    articles: [...folder.notes.filter(isCase).reverse().map(({ report: r }) => ({ title: r.title, url: r.url, date: r.date, summary: r.summary, settled: r.settled, open: r.open })),
+      ...folder.items.filter((i) => /^https?:/i.test(i.url || "")).map((i) => ({ title: i.title, url: i.url, date: (i.valid_at || "").slice(0, 10), summary: i.brief || "" }))].slice(0, 12),
+    backup: { items: folder.items, notes: folder.notes.filter(isCase) } });
+  const takeUpdates = (body) => {
+    updates = (body.folders || []).filter((u) => !gone.has(u.id));
+    let restored = false;
+    for (const u of updates) if (!folders.some((f) => f.id === u.id)) {   // 다른 화면에서 만든 폴더
+      const folder = { id: u.id, name: u.name, items: u.backup?.items || [], notes: (u.backup?.notes || []).filter(isCase) };
+      folders.push(folder); restored = true;
+      window.mangrooRead?.restore(folder.notes, folder.name);
+    }
+    for (const f of folders) if (updateOf(f.id) && !pushed.has(f.id)) pushed.set(f.id, JSON.stringify(forServer(f, updateOf(f.id).auto)));
+    if (restored) save();
+    render();
+    document.dispatchEvent(new CustomEvent("mangroo:updates"));
+    clearTimeout(timer);
+    timer = setTimeout(loadUpdates, updates.some((u) => u.state) ? 1500 : 300000);
+  };
+  const loadUpdates = async () => {
+    try { takeUpdates(await (await fetch("/api/updates", { cache: "no-store" })).json()); }
+    catch (e) { clearTimeout(timer); timer = setTimeout(loadUpdates, 60000); }
+  };
+  const sendFolder = async (folder, auto) => {
+    const data = forServer(folder, auto), key = JSON.stringify(data);
+    if (pushed.get(folder.id) === key) return;
+    pushed.set(folder.id, key);
+    try { takeUpdates(await post("/api/updates/folder", { folder: data })); }
+    catch (e) { pushed.delete(folder.id); throw e; }
+  };
+  // 자동 업데이트를 켠 폴더의 기사가 바뀌면 서버에도 알린다
+  function pushChanges() { for (const f of folders) { const u = updateOf(f.id); if (u) sendFolder(f, u.auto).catch(() => {}); } }
+  const checkNow = async (id) => { try { takeUpdates(await post("/api/updates/check", { id })); } catch (e) { updateNote = TROUBLE[e.message] || TROUBLE.lost; render(); } };
+  const TROUBLE = { no_articles: "기사를 먼저 담아 주세요.", too_many_auto: "자동 업데이트는 폴더 5개까지 켤 수 있어요.", daily_limit: "오늘 쓸 수 있는 AI 횟수를 다 썼어요.",
+    no_key: "AI 키가 아직 없어요.", network: "인터넷 연결을 확인해 주세요.", lost: "앱 서버에 연결하지 못했어요." };
+  const clock = (seconds) => {
+    if (!seconds) return "아직 확인 전";
+    const at = new Date(seconds * 1000), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86400000);
+    const day = days === 0 ? "오늘" : days === 1 ? "어제" : (at.getMonth() + 1) + "월 " + at.getDate() + "일";
+    return day + " " + at.getHours() + ":" + String(at.getMinutes()).padStart(2, "0") + " 확인";
+  };
+  const progress = (u) => u.state === "waiting" ? "차례를 기다리는 중…" : u.state ? "확인하는 중… " + (u.steps.at(-1)?.label || "새 기사 제목 모으기") : "";
+  const trouble = (u) => u.error ? "마지막 확인을 끝내지 못했어요. " + (TROUBLE[u.error] || "잠시 뒤 다시 해 볼게요.") : "";
+  const autoSection = (folder) => {
+    const u = updateOf(folder.id), on = Boolean(u?.auto), fresh = on ? u.finds.filter((f) => f.new).length : 0;
+    const state = updateNote || (!on ? "담은 기사의 달라진 내용과 새 소식을 찾아 드려요."
+      : progress(u) || trouble(u) || clock(u.checked_at) + (fresh ? " · 새 소식 " + fresh : ""));
+    const toggle = button("", { class: "ui9-switch", role: "switch", "aria-checked": String(on), "aria-label": "매일 아침 7시 업데이트" }, async () => {
+      toggle.disabled = true; updateNote = "";
+      try { await sendFolder(folder, !on); } catch (e) { updateNote = TROUBLE[e.message] || TROUBLE.lost; render(); }
+    });
+    const box = make("section", { class: "ui9-auto" }, make("div", { class: "ui9-autorow" },
+      make("div", {}, make("b", { text: "매일 아침 7시 업데이트" }), make("small", { role: "status", text: state })), toggle));
+    if (on) {
+      const now = button("지금 확인", { class: "ui4-link" }, () => checkNow(folder.id));
+      now.disabled = Boolean(u.state);
+      box.append(make("div", { class: "ui9-autoacts" }, button("뒷소식 보기", { class: "ui4-link" }, () => { dialog.close(); window.mangrooNews?.open(folder.id); }), now));
+    }
+    return box;
+  };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) loadUpdates(); });
+  window.mangrooUpdates = {
+    list: () => updates.filter((u) => u.auto && folders.some((f) => f.id === u.id)).map((u) => ({ ...u, name: folders.find((f) => f.id === u.id).name, base: forServer(folders.find((f) => f.id === u.id), true).articles })),
+    fresh: (url) => updates.filter((u) => u.auto).flatMap((u) => u.finds).filter((f) => f.new && (!url || f.about === url)).length,
+    seen: (id) => post("/api/updates/seen", { id }).then(takeUpdates).catch(() => {}),
+    check: checkNow, load: loadUpdates, clock, progress, trouble
+  };
+
+  // 담은 기사: 정리한 내용과 고른 질문, 나중에 찾은 답
+  function isCase(n) { return n.type === "case" && n.report; }
   const caseSection = (folder) => {
     const cases = folder.notes.filter(isCase).reverse();
-    const box = make("section", { class: "ui5-notes", hidden: "" }, make("h4", { text: "저장한 질문" }));
+    const box = make("section", { class: "ui5-notes", hidden: "" }, make("h4", { text: "담은 기사" }));
     box.hidden = !cases.length;
     for (const note of cases) {
       const done = note.follow;
       const body = make("div", { class: "ui3-body" });
       if (done) window.mangrooAI?.renderReport(body, done);
-      else body.append(make("ul", { class: "ui6-list" }, ...note.picked.map((q) => make("li", { text: q }))));
+      else if (note.picked.length) body.append(make("ul", { class: "ui6-list" }, ...note.picked.map((q) => make("li", { text: q }))));
       body.append(button(done ? "다시 확인하기" : "그래서 어떻게 됐어?", { class: done ? "ui5-small ui6-wide" : "ui4-go" },
         () => { dialog.close(); window.mangrooAI?.follow(note); }));
       const first = make("details", { class: "ui3-fold" }, make("summary", { text: "처음 정리한 내용" }), make("div", { class: "ui3-body" }));
       window.mangrooAI?.renderReport(first.lastChild, note.report);
-      body.append(first, button("이 질문 지우기", { class: "ui4-link" }, () => { folder.notes = folder.notes.filter((n) => n !== note); save(); render(); }));
+      body.append(first, button("폴더에서 빼기", { class: "ui4-link" }, () => { folder.notes = folder.notes.filter((n) => n !== note); save(); render(); }));
       box.append(make("details", { class: "ui3-fold ui6-case" }, make("summary", {}, make("span", {}, make("b", { text: note.q }),
-        make("small", { text: done ? done.checked + " 확인 · " + done.results.map((r) => window.mangrooAI?.status[r.status] || r.status).join(", ") : "질문 " + note.picked.length + "개 · 아직 확인 전" }))), body));
+        make("small", { text: done ? done.checked + " 확인 · " + done.results.map((r) => window.mangrooAI?.status[r.status] || r.status).join(", ") : [note.report.date, note.report.outlet].filter(Boolean).join(" · ") }))), body));
     }
     if (cases.length === 1) box.lastChild.open = true;
     return box;
@@ -7038,6 +7113,15 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
     }
     if (!notes.length) box.append(make("p", { class: "small", text: "AI 도우미의 답을 ‘폴더에 저장’하면 여기에 모여요." }));
     return box;
+  };
+
+  // 자주 쓰지 않는 것은 접어 둔다. 다시 그려도 펼친 상태를 지킨다
+  let moreOpen = false;
+  const moreFold = (folder) => {
+    const fold = make("details", { class: "ui3-fold" }, make("summary", { text: "저장한 답과 지켜보는 링크" }), make("div", { class: "ui3-body" }, noteSection(folder), watchSection(folder.id)));
+    fold.open = moreOpen;
+    fold.addEventListener("toggle", () => { if (fold.isConnected) moreOpen = fold.open; });
+    return fold;
   };
 
   const seen = (item) => {
@@ -7132,9 +7216,10 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
     toggle(node);
   }, true);
 
-  const show = (id) => { openId = id; renaming = confirming = false; setSelecting(false); };
+  const show = (id) => { openId = id; updateNote = ""; moreOpen = false; renaming = confirming = false; setSelecting(false); };
 
   function render() {
+    if (dialog.open && view.contains(document.activeElement) && document.activeElement.matches("input") && document.activeElement.value && !renaming) return;
     const folder = folders.find((f) => f.id === openId);
     if (!folder) openId = null;
     root.classList.toggle("ui4-view", Boolean(folder));
@@ -7148,16 +7233,18 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
     tiles.replaceChildren(...orderedFolders().map((f) => {
       const tile = button("", {}, () => show(f.id));
       const changed = watches.some((w) => w.folder_id === f.id && w.status === "changed");
-      tile.append("📁", make("b", { text: f.name }), make("small", { text: changed ? "바뀜 ●" : String(f.items.length + f.notes.filter(isCase).length) }));
+      const u = updateOf(f.id), fresh = u?.auto ? u.finds.filter((x) => x.new).length : 0;
+      tile.append("📁", make("b", { text: f.name }), make("small", { ...(fresh ? { "data-fresh": "" } : {}), text: fresh ? "새 소식 " + fresh : changed ? "바뀜 ●" : "기사 " + (f.items.length + f.notes.filter(isCase).length) }));
       return tile;
     }));
-    if (!folders.length) tiles.append(make("p", { class: "small", text: "아직 폴더가 없어요. ‘＋ 새 폴더’로 만들어 보세요." }));
+    if (!folders.length) tiles.append(make("p", { class: "small", text: "아직 폴더가 없어요. ‘＋ 폴더 만들기’를 눌러 반도체, 삼성전자처럼 주제를 정해 보세요." }));
 
     // 폴더 안에서는 고른 기사를 담는 단추를 폴더 화면 아래에 둔다
     if (folder) view.after(pickBar); else list.after(pickBar);
     view.hidden = !folder;
     view.replaceChildren();
     const loose = watches.filter((w) => !folders.some((f) => f.id === w.folder_id));
+    looseBox.hidden = !loose.length;
     looseBox.querySelector("summary").textContent = "지켜보는 링크 " + loose.length + (loose.some((w) => w.status === "changed") ? " · 바뀜 ●" : "");
     looseBox.querySelector(".ui3-body").replaceChildren(watchSection(""));
     paintPick();
@@ -7178,17 +7265,23 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
       head.append(make("h3", { text: folder.name }), button(selecting ? "완료" : "정리", { class: "ui4-link" }, () => setSelecting(!selecting)));
       view.append(head);
     }
-    if (!selecting) view.append(button("✨ 이 폴더로 AI에게 물어보기", { class: folder.notes.some(isCase) ? "ui6-wide" : "ui4-go" }, () => { dialog.close(); window.mangrooAI?.open(folder.id); }));
-    if (!selecting) view.append(caseSection(folder));
+    if (!selecting) {
+      const input = make("input", { class: "ui4-input", type: "url", placeholder: "기사 주소를 붙여 넣으세요", "aria-label": "이 폴더에 담을 기사 주소" });
+      const form = make("form", { class: "ui5-add ui9-add" }, input, make("button", { type: "submit", class: "ui6-wide", text: "담기" }));
+      form.addEventListener("submit", (e) => { e.preventDefault(); const url = input.value.trim(); if (!url) { input.focus(); return; } dialog.close(); window.mangrooAI?.sortInto(url, folder.id); });
+      view.append(autoSection(folder), caseSection(folder), form);
+    }
     if (!selecting && folder.items.length > 1) view.append(make("div", { class: "ui4-tools" },
       picker("기사 정렬", [["added", "담은 순"], ["date", "최신 날짜순"], ["title", "제목순"]], pref.items[folder.id], (v) => { pref.items[folder.id] = v; })));
     view.append(...orderedItems(folder).map(entry));
-    if (!folder.items.length && !folder.notes.some(isCase)) view.append(make("p", { class: "small", text: "아직 담은 기사가 없어요. 폴더함 첫 화면의 ‘최근 본 글’에서 ‘정리’를 누르거나, 기사 화면의 ‘폴더에 담기’를 눌러 담아 보세요." }));
-    if (!selecting) view.append(watchSection(folder.id), noteSection(folder), make("div", { class: "ui4-head" },
+    if (!folder.items.length && !folder.notes.some(isCase)) view.append(make("p", { class: "small", text: "아직 담은 기사가 없어요. 위에 기사 주소를 넣거나, 홈에서 기사를 살펴본 뒤 ‘폴더에 담기’를 눌러 보세요." }));
+    if (!selecting) view.append(button("✨ 이 폴더로 AI에게 물어보기", { class: "ui6-wide ui9-ask" }, () => { dialog.close(); window.mangrooAI?.open(folder.id); }),
+      moreFold(folder), make("div", { class: "ui4-head" },
       button("이름 바꾸기", { class: "ui4-link" }, () => { renaming = true; render(); }),
       button(confirming ? "한 번 더 누르면 삭제 (기사는 남아요)" : "폴더 삭제", { class: "ui4-link" }, () => {
         if (!confirming) { confirming = true; render(); return; }
         folders = folders.filter((f) => f !== folder);
+        if (updateOf(folder.id)) { gone.add(folder.id); post("/api/updates/remove", { id: folder.id }).then(takeUpdates).catch(() => {}); }
         save(); show(null);
       })));
   }
@@ -7207,9 +7300,15 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
     list: () => folders,
     addItem: (item, done) => openSheet([item], done),
     addNote: (note, folderId, done) => {
-      const put = (folder) => { folder.notes = [...folder.notes, note].slice(-50); save(); done && done(folder); };
+      const put = (folder) => {
+        const twin = (n) => isCase(note) && isCase(n) && n.report.url === note.report.url;   // 같은 기사는 한 번만 담는다
+        folder.notes = [...folder.notes.filter((n) => !twin(n)), note].slice(-50); save(); done && done(folder); };
       const known = folders.find((f) => f.id === folderId);
       if (known) { put(known); render(); } else openSheet([], null, put);
+    },
+    setPicked: (id, picked) => {
+      for (const f of folders) for (const n of f.notes) if (n.id === id) { n.picked = picked; save(); return true; }
+      return false;
     },
     setFollow: (id, follow) => {
       for (const f of folders) for (const n of f.notes) if (n.id === id) { n.follow = follow; save(); render(); return f; }
@@ -7237,6 +7336,7 @@ body:not(.ui3-dispute) [data-dispute]{display:none}
     paintFile();
   }
   refreshWatches();
+  loadUpdates();
 })();
 </script>
 <template id="ui7Art">
@@ -7545,17 +7645,20 @@ section.ui6-ask h4{font-size:16px;line-height:1.5;color:var(--ink)}
     refused: "이 질문에는 답할 수 없어요. 다르게 물어봐 주세요.", network: "AI 서버에 연결하지 못했어요. 인터넷을 확인해 주세요.",
     no_answer: "답을 받지 못했어요. 다시 물어봐 주세요.", lost: "앱 서버와 연결이 끊겼어요. 다시 보내 주세요."
   };
-  // 질문을 고르면 저장하거나 바로 후속을 확인한다
+  const save = (turn, folderId) => window.mangrooFolders?.addNote({ type: "case", id: turn.id, q: turn.report.title, a: reportText(turn.report),
+    report: turn.report, picked: turn.report.questions.filter((q) => turn.picked.includes(q)), follow: turn.follow?.report || null, at: Date.now() },
+    folderId, (folder) => { turn.saved = folder.name; remember(turn); paintRead(); });
+  // 기사를 폴더에 담거나, 질문을 골라 바로 후속을 확인한다
   const pickPart = (turn) => {
     const chosen = () => turn.report.questions.filter((q) => turn.picked.includes(q));
-    const save = button("", {}, () => window.mangrooFolders?.addNote({ type: "case", id: turn.id, q: turn.report.title, a: reportText(turn.report),
-      report: turn.report, picked: chosen(), follow: turn.follow?.report || null, at: Date.now() }, "", (folder) => { turn.saved = folder.name; remember(turn); paintRead(); }));
-    const go = button(turn.follow ? "다시 확인하기" : "그래서 어떻게 됐어?", { class: "ui6-main" }, () => followCase(turn));
-    const refresh = () => { save.textContent = turn.saved ? "저장함" : "질문 저장"; save.disabled = !turn.picked.length || Boolean(turn.saved); go.disabled = !turn.picked.length || busy; };
+    const keepIt = button("", {}, () => save(turn, ""));
+    keepIt.className = turn.saved || turn.follow ? "" : "ui6-main";
+    const go = button(turn.follow ? "다시 확인하기" : "그래서 어떻게 됐어?", { class: turn.saved || turn.follow ? "ui6-main" : "" }, () => followCase(turn));
+    const refresh = () => { keepIt.textContent = turn.saved ? "📁 " + turn.saved : "폴더에 담기"; keepIt.disabled = Boolean(turn.saved); go.disabled = !turn.picked.length || busy; };
     const picks = turn.report.questions.map((q) => {
       const pick = button(q, { class: "ui6-pick", "aria-pressed": String(turn.picked.includes(q)) }, () => {
         turn.picked = turn.picked.includes(q) ? turn.picked.filter((x) => x !== q) : [...turn.picked, q];
-        if (turn.saved) { turn.saved = ""; turn.id = newId(); }   // 고른 질문이 달라지면 새로 저장할 수 있다
+        if (turn.saved && !window.mangrooFolders?.setPicked(turn.id, chosen())) turn.saved = "";   // 폴더에서 뺀 기사면 다시 담을 수 있다
         pick.setAttribute("aria-pressed", String(turn.picked.includes(q)));
         remember(turn); refresh();
       });
@@ -7563,7 +7666,7 @@ section.ui6-ask h4{font-size:16px;line-height:1.5;color:var(--ink)}
       return pick;
     });
     refresh();
-    return part("궁금한 질문을 골라 보세요", ...picks, make("div", { class: "ui6-acts" }, save, go));
+    return part("궁금한 질문을 골라 보세요", ...picks, make("div", { class: "ui6-acts" }, keepIt, go));
   };
   const paint = () => {
     paintScope();
@@ -7688,9 +7791,11 @@ section.ui6-ask h4{font-size:16px;line-height:1.5;color:var(--ink)}
     recentCases.hidden = !cases.length;
     recentCases.replaceChildren(make("div", { class: "ui7-row" }, make("h2", { text: "최근 본 기사" }),
       button(wiping ? "한 번 더 누르면 지워요" : "지우기", { class: "ui4-link" }, () => { if (wiping) { cases = []; storeCases(); } wiping = !wiping; paintRead(); })),
-      ...cases.slice(0, 3).map((c) => {
+      ...cases.slice(0, 5).map((c) => {
         const row = button("", { class: "ui7-item" }, () => { now = c; show("case"); });
-        row.append(make("b", { text: c.report.title }), make("small", { text: (c.report.date || "날짜 모름") + (c.follow ? " 기사 · 뒷소식 확인함" : " 기사") }));
+        row.append(make("b", { text: c.report.title }), make("small", { text: (c.report.date || "날짜 모름") + " 기사" + (c.saved ? " · 📁 " + c.saved : "") }));
+        const fresh = window.mangrooUpdates?.fresh(c.report.url);
+        if (fresh) row.lastChild.append(make("em", { class: "ui9-fresh", text: "새 소식 " + fresh }));
         row.disabled = Boolean(wait);
         return row;
       }));
@@ -7716,7 +7821,7 @@ section.ui6-ask h4{font-size:16px;line-height:1.5;color:var(--ink)}
   const lookAt = (node) => { if (page === "case" && node) window.scrollTo(0, node.getBoundingClientRect().top + window.scrollY - 64); };
   const BUSY = "다른 일을 하는 중이에요. 끝난 뒤 다시 눌러 주세요.";
 
-  async function sortArticle(url) {
+  async function sortArticle(url, folderId) {
     if (busy) { show(wait ? "case" : "home"); problem = BUSY; omni.value = url; paintRead(); return; }
     now = null; wait = waiting("기사를 읽는 중…"); lock(true);
     show("case");
@@ -7725,6 +7830,7 @@ section.ui6-ask h4{font-size:16px;line-height:1.5;color:var(--ink)}
       const done = await run({ mode: "sort", url }, wait.show);
       now = { id: newId(), report: done.report, steps: done.steps, picked: [], saved: "", follow: null };
       remember(now);
+      if (folderId) save(now, folderId);
     } catch (e) { failed = why(e); omni.value = url; }
     wait = null; lock(false);
     if (failed && page === "case") page = "home";
@@ -7749,7 +7855,8 @@ section.ui6-ask h4{font-size:16px;line-height:1.5;color:var(--ink)}
   // 폴더에 저장한 질문에서 바로 확인하기
   function follow(note) {
     const known = cases.find((c) => c.id === note.id);
-    followCase(known || { id: note.id, report: note.report, steps: [], picked: note.picked, saved: "폴더", follow: note.follow ? { report: note.follow, steps: [] } : null });
+    if (known && !known.picked.length) known.picked = [...known.report.questions];   // 고른 질문이 없으면 모두 확인한다
+    followCase(known || { id: note.id, report: note.report, steps: [], picked: note.picked.length ? note.picked : note.report.questions, saved: "폴더", follow: note.follow ? { report: note.follow, steps: [] } : null });
   }
   // AI 도우미에게 넘길, 지금 읽는 기사
   const reading = () => {
@@ -7761,7 +7868,13 @@ section.ui6-ask h4{font-size:16px;line-height:1.5;color:var(--ink)}
       notes: [{ q: "확정된 내용", a: r.settled.join(" / ") }, { q: "아직 확정 안 된 내용", a: r.open.join(" / ") },
         ...(now.follow?.report.results || []).map((x) => ({ q: x.question, a: x.status + ": " + x.answer + " " + x.url }))] };
   };
+  document.addEventListener("mangroo:updates", () => { if (page === "home") paintRead(); });
   window.mangrooRead = {
+    restore: (notes, name) => {
+      const missing = notes.filter((n) => !cases.some((c) => c.report.url === n.report.url));
+      cases = [...missing.map((n) => ({ id: n.id, report: n.report, steps: n.steps || [], picked: n.picked, saved: name, follow: n.follow ? { report: n.follow, steps: [] } : null })), ...cases].slice(0, 10);
+      storeCases();
+    },
     home: () => show("home"),
     article: () => show("article"),
     tab: (again) => { if (again && !wait) show("home"); else window.scrollTo(0, 0); }
@@ -7783,7 +7896,10 @@ section.ui6-ask h4{font-size:16px;line-height:1.5;color:var(--ink)}
     try { status = await (await fetch("/api/ai/status", { cache: "no-store" })).json(); } catch (e) { status = false; }
     if (!busy) { paint(); toEnd(); }
   }
-  window.mangrooAI = { status: STATUS, open, render: renderAnswer, renderReport, follow };
+  window.mangrooAI = { status: STATUS, open, render: renderAnswer, renderReport, follow, stepFold, sortInto: (url, folderId) => {
+    if (!isLink(url)) { page = "home"; problem = ERRORS.bad_url; omni.value = url; paintRead(); return; }
+    sortArticle(url, folderId);
+  } };
 
   // 복사한 지 오래된 글은 iOS 가 말없이 막는다. 고장처럼 보이지 않게 이유를 알린다
   omni.addEventListener("paste", (e) => {
@@ -7822,6 +7938,141 @@ section.ui6-ask h4{font-size:16px;line-height:1.5;color:var(--ink)}
     new MutationObserver(() => rename(node)).observe(node, { childList: true, characterData: true, subtree: true });
   }
   window.mangrooFolders?.reload();
+})();
+</script>
+<style>
+.ui9-news .drawer-title{margin-bottom:0}
+.ui9-news .drawer-title h2{outline:0}
+.ui9-lead{margin:12px 0 18px;font-size:15px;line-height:1.55;color:var(--ink2)}
+.ui9-topic{margin:0 0 30px}
+.ui9-head{display:flex;align-items:center;gap:8px;min-height:44px}
+.ui9-head h3{flex:1;min-width:0;margin:0;font:700 19px/1.4 var(--serif);overflow-wrap:anywhere}
+.ui9-state{margin:0 0 12px;font-size:13px;line-height:1.5;color:var(--ink2)}
+.ui9-line{margin:0;padding:0;list-style:none}
+.ui9-line>li{position:relative;margin:0;padding:0 0 20px 22px}
+.ui9-line>li::before{content:"";position:absolute;left:3px;top:6px;width:9px;height:9px;border-radius:50%;background:var(--surface);box-shadow:0 0 0 2px var(--teal)}
+.ui9-line>li[data-kind="달라진 내용"]::before{background:var(--teal)}
+.ui9-line>li:not(:last-child)::after{content:"";position:absolute;left:7px;top:21px;bottom:-2px;width:1px;background:var(--line)}
+.ui9-line>li.ui9-base::before{box-shadow:0 0 0 2px var(--line)}
+.ui9-line>li.ui9-base{padding-bottom:12px}
+.ui9-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;line-height:1.5;color:var(--ink2)}
+.ui9-kind{color:var(--teal);font-weight:700}
+.ui9-fresh{margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--teal);font-size:12px;font-style:normal;font-weight:700}
+.ui9-meta .ui9-fresh{margin-left:0}
+.ui9-change{margin:4px 0 0;font-size:16px;line-height:1.55;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.ui9-link{display:flex;align-items:center;min-height:44px;font-size:14px;line-height:1.45;color:var(--teal);text-decoration:none;overflow-wrap:anywhere}
+.ui9-news .ui6-diff{background:var(--accent-soft)}
+.ui9-same{margin:0}
+.ui9-same>summary{display:flex;align-items:center;min-height:44px;font-size:13px;color:var(--ink2);cursor:pointer;list-style:none}
+.ui9-same>summary::-webkit-details-marker{display:none}
+body.ui-v2 .ui9-same>summary::before{content:none}
+.ui9-same>summary::after{content:"⌄";margin-left:6px}
+.ui9-same[open]>summary::after{content:"⌃"}
+.ui9-empty{margin:28px 0;padding:22px 18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);line-height:1.6}
+.ui9-empty b{display:block;margin-bottom:6px;font:700 18px var(--serif)}
+.ui9-empty p{margin:0 0 14px;color:var(--ink2)}
+.ui4-folders:not(.ui4-list){grid-template-columns:repeat(2,minmax(0,1fr))}
+.ui4-folders:not(.ui4-list) button{flex-wrap:wrap;align-content:center;gap:2px 8px;min-height:76px;padding:10px 14px}
+.ui4-folders:not(.ui4-list) b{white-space:normal;line-height:1.35;overflow-wrap:anywhere}
+.ui4-folders:not(.ui4-list) small{flex-basis:100%;padding-left:28px}
+.ui4-folders small[data-fresh]{color:var(--teal);font-weight:700}
+.ui9-foot{margin:0 0 20px;font-size:12px;line-height:1.6;color:var(--ink2)}
+.ui9-auto{margin:8px 0 4px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.ui9-autorow{display:flex;align-items:center;gap:12px}
+.ui9-autorow>div{flex:1;min-width:0}
+.ui9-autorow b,.ui9-autorow small{display:block}
+.ui9-autorow b{font-size:16px}
+.ui9-autorow small{margin-top:2px;font-size:13px;line-height:1.45;color:var(--ink2)}
+.ui9-autoacts{display:flex;gap:4px;margin:4px 0 -8px -8px}
+.ui9-switch{position:relative;flex:none;width:52px;height:44px;padding:0;border:0;background:none;cursor:pointer}
+.ui9-switch::before{content:"";position:absolute;inset:7px 0;border-radius:999px;background:var(--ink2);opacity:.45}
+.ui9-switch::after{content:"";position:absolute;top:10px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
+.ui9-switch[aria-checked="true"]::before{background:var(--teal);opacity:1}
+.ui9-switch[aria-checked="true"]::after{transform:translateX(22px)}
+.ui9-switch:disabled{opacity:.5}
+.ui9-add{margin:10px 0}
+.ui9-add .ui4-input{margin:0}
+.ui9-add .ui6-wide{flex:none;width:72px}
+.ui9-ask{margin:6px 0 10px}
+@media (prefers-reduced-motion:reduce){.ui9-switch::after{transition:none}}
+.ui9-open{display:none}
+@media (min-width:900px){.ui9-open{display:inline-flex}}
+</style>
+<script>
+(function () {
+  "use strict";
+  // ---- 뒷소식: 자동 업데이트를 켠 폴더마다, 담은 기사 뒤에 무엇이 달라졌는지 시간 순서로 보여 준다 ----
+  const api = window.mangrooUpdates;
+  if (!api || document.querySelector("#newsDrawer")) return;
+  const make = (tag, attrs, ...kids) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) key === "text" ? node.textContent = value : node.setAttribute(key, value);
+    node.append(...kids);
+    return node;
+  };
+  const button = (text, attrs, onClick) => { const node = make("button", { type: "button", text, ...attrs }); node.addEventListener("click", onClick); return node; };
+  const link = (url, text) => /^https?:\/\//i.test(url || "") ? make("a", { class: "ui9-link", href: url, target: "_blank", rel: "noopener noreferrer", text: text + " ↗" }) : "";
+  const day = (date) => /^\d{4}-\d\d-\d\d/.test(date || "") ? Number(date.slice(5, 7)) + "월 " + Number(date.slice(8, 10)) + "일" : "";
+  const SHOW = 3;
+  const body = make("div");
+  const dialog = make("dialog", { id: "newsDrawer", class: "drawer ui9-news", "aria-label": "뒷소식" },
+    make("form", { method: "dialog", class: "drawer-title" }, make("h2", { text: "뒷소식", tabindex: "-1", autofocus: "" }), make("button", { text: "닫기" })), body);
+  if (window.mangrooNav) dialog.append(window.mangrooNav("news"));
+  document.body.append(dialog);
+  const opened = new Set();   // 다시 그려도 펼친 칸을 지킨다
+  const fold = (key, cls, title, ...kids) => {
+    const node = make("details", { class: cls }, make("summary", { text: title }), ...kids);
+    node.open = opened.has(key);
+    node.addEventListener("toggle", () => { if (node.isConnected) node.open ? opened.add(key) : opened.delete(key); });
+    return node;
+  };
+
+  const row = (f) => {
+    const node = make("li", { "data-kind": f.kind }, make("div", { class: "ui9-meta" }, make("span", { class: "ui9-kind", text: f.kind }),
+      make("span", { text: [day(f.date), f.outlet].filter(Boolean).join(" · ") }), ...(f.new ? [make("em", { class: "ui9-fresh", text: "새로" })] : [])),
+      make("p", { class: "ui9-change", text: f.change }));
+    if (f.before && f.after) node.append(make("dl", { class: "ui6-diff" }, make("dt", { text: "그때" }), make("dd", { text: f.before }), make("dt", { text: "지금" }), make("dd", { text: f.after })));
+    node.append(link(f.url, f.title));
+    if (f.same.length) node.append(fold("s" + f.url, "ui9-same", "같은 소식을 다룬 기사 " + f.same.length + "개", ...f.same.map((s) => link(s.url, s.outlet + " · " + s.title))));
+    return node;
+  };
+  const topic = (u) => {
+    const now = button("지금 확인", { class: "ui4-link" }, () => api.check(u.id));
+    now.disabled = Boolean(u.state);
+    const box = make("section", { class: "ui9-topic", "data-id": u.id }, make("div", { class: "ui9-head" }, make("h3", { text: u.name }), now),
+      make("p", { class: "ui9-state", role: "status", text: api.progress(u) || api.trouble(u) || api.clock(u.checked_at) + (u.finds.length ? "" : " · 아직 새 소식이 없어요") }));
+    const base = [...u.base].sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 2).map((a) =>
+      make("li", { class: "ui9-base" }, make("div", { class: "ui9-meta", text: ["내가 담은 기사", day(a.date)].filter(Boolean).join(" · ") }), link(a.url, a.title)));
+    box.append(make("ul", { class: "ui9-line" }, ...u.finds.slice(0, SHOW).map(row), ...base));
+    if (u.finds.length > SHOW) box.append(fold("m" + u.id, "ui3-fold", "지난 소식 " + (u.finds.length - SHOW) + "개 더 보기", make("div", { class: "ui3-body" }, make("ul", { class: "ui9-line" }, ...u.finds.slice(SHOW).map(row)))));
+    if (!u.state && u.steps.length) { const s = window.mangrooAI?.stepFold(u.steps); if (s) { s.open = opened.has("p" + u.id); s.addEventListener("toggle", () => { if (s.isConnected) s.open ? opened.add("p" + u.id) : opened.delete("p" + u.id); }); box.append(s); } }
+    return box;
+  };
+  const paint = () => {
+    const rows = api.list(), dot = api.fresh() > 0;
+    document.querySelectorAll('.ui2-nav [data-tab="news"]').forEach((b) => { b.toggleAttribute("data-dot", dot); b.setAttribute("aria-label", dot ? "뒷소식, 새 소식 있음" : "뒷소식"); });
+    if (!dialog.open) return;
+    const latest = (u) => (u.finds.some((f) => f.new) ? "1" : "0") + (u.finds[0]?.date || "");
+    rows.sort((a, b) => latest(b).localeCompare(latest(a)));
+    body.replaceChildren(...(rows.length ? [make("p", { class: "ui9-lead", text: "담아 둔 기사 뒤에 달라진 내용이에요. 매일 아침 7시에 확인해요." }), ...rows.map(topic),
+      make("p", { class: "ui9-foot", text: "한국경제, 매일경제, 아시아경제, 조선비즈, 파이낸셜뉴스의 새 기사 제목과 전자공시를 살펴보고, 겹치는 소식은 하나로 묶어요. 자세한 내용은 원문에서 읽어 주세요." })]
+      : [make("div", { class: "ui9-empty" }, make("b", { text: "아직 챙겨 보는 폴더가 없어요" }),
+        make("p", { text: "폴더에 기사를 담고 ‘매일 아침 7시 업데이트’를 켜면, 그 뒤에 달라진 내용이 여기에 모여요." }),
+        button("폴더함으로 가기", { class: "ui4-go" }, () => { dialog.close(); document.querySelector("#vaultOpen").click(); }))]));
+  };
+  document.addEventListener("mangroo:updates", paint);
+  // 본 소식은 화면을 떠날 때 '새로' 표시를 지운다
+  dialog.addEventListener("close", () => api.list().filter((u) => u.finds.some((f) => f.new)).forEach((u) => api.seen(u.id)));
+  window.mangrooNews = { open: (id) => {
+    document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+    dialog.showModal(); paint(); dialog.scrollTop = 0;
+    if (id) body.querySelector('[data-id="' + CSS.escape(id) + '"]')?.scrollIntoView();
+    api.load();
+  } };
+  // 넓은 화면에는 아래 탭이 없으므로 위쪽 단추로 연다
+  const vault = document.querySelector("#vaultOpen");
+  if (vault) vault.before(button("뒷소식", { class: vault.className + " ui9-open" }, () => window.mangrooNews.open()));
+  paint();
 })();
 </script>
 </body>

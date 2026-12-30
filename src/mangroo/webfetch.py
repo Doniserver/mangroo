@@ -121,7 +121,7 @@ class _Text(HTMLParser):
             self._skip += 1
         elif tag in _MAIN:
             self._main += 1
-        elif tag == "title":
+        elif tag == "title" and not self._skip and not self.title:   # 그림(svg) 안의 title 은 제목이 아니다
             self._in_title = True
         if tag == "a" and not self._skip:
             self._href, self._label = dict(attrs).get("href") or "", []

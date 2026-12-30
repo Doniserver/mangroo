@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from mangroo.assistant import Assistant, AssistantError
+from mangroo.updates import Updates
 from mangroo.collectors.base import KOREA_TIME, official_today
 from mangroo.collectors.registry import adapter_kind, load_registry
 from mangroo.config import (
@@ -579,7 +580,8 @@ def is_loopback_host(host: str) -> bool:
         return False
 
 
-AI_POSTS = ("/api/ai/ask", "/api/watches", "/api/watches/check", "/api/watches/remove")
+AI_POSTS = ("/api/ai/ask", "/api/watches", "/api/watches/check", "/api/watches/remove",
+            "/api/updates/folder", "/api/updates/check", "/api/updates/seen", "/api/updates/remove")
 
 
 def same_origin(headers: Any) -> bool:
@@ -734,7 +736,9 @@ def create_stdlib_server(
     port: int = 0,
 ) -> ThreadingHTTPServer:
     """Create stdlib ThreadingHTTPServer exposing the exact same 5-endpoint JSON contract."""
-    assistant = Assistant(service.index, service.ledger, Path(service.ledger.db_path).parent)
+    runtime = Path(service.ledger.db_path).parent
+    assistant = Assistant(service.index, service.ledger, runtime)
+    updates = Updates(runtime / "updates.json", assistant)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -772,6 +776,9 @@ def create_stdlib_server(
                 return
             if path == "/api/watches":
                 self._send_json(HTTPStatus.OK, {"watches": assistant.watches.list()})
+                return
+            if path == "/api/updates":
+                self._send_json(HTTPStatus.OK, updates.public())
                 return
             if path == "/api/briefing":
                 lens = (qs.get("lens") or ["semi_sales"])[0]
@@ -857,6 +864,13 @@ def create_stdlib_server(
                         body = {"watch": assistant.watches.add(payload.get("url"), str(payload.get("folder_id") or ""))}
                     elif path == "/api/watches/check":
                         body = {"watch": assistant.watches.check(str(payload.get("id") or ""))}
+                    elif path.startswith("/api/updates/"):
+                        if path == "/api/updates/folder":
+                            updates.put(payload.get("folder"))
+                        else:
+                            act = {"check": updates.check, "seen": updates.seen, "remove": updates.remove}
+                            act[path.rsplit("/", 1)[1]](str(payload.get("id") or ""))
+                        body = updates.public()
                     else:
                         assistant.watches.remove(str(payload.get("id") or ""))
                         body = {"status": "ok"}
@@ -899,4 +913,6 @@ def create_stdlib_server(
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Route not found"})
 
-    return ThreadingHTTPServer((host, port), Handler)
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.updates = updates   # 시간표는 serve.py 가 켠다. 시험에서는 저절로 돌지 않는다
+    return server

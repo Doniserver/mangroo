@@ -43,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"events {health['event_count']}  ·  journal {health['journal_mode']}")
         print("snapshot assets/live_snapshot.json")
         print("Ctrl+C 로 중지")
+        server.updates.start()
         server.serve_forever()
     except KeyboardInterrupt:
         print("\n[serve] stopped")

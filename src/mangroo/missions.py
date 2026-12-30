@@ -10,6 +10,7 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
+from mangroo.news import same_story
 from mangroo.security import fence_untrusted_doc
 from mangroo.webfetch import _decode, extract
 
@@ -42,6 +43,21 @@ FOLLOW_PROMPT = COMMON + """
 - 숫자가 달라졌다면 왜 달라졌는지 원문의 설명까지 확인한다. 계획이 줄어든 것과 지금까지 쓴 돈을 적은 것은 다르다.
 - 찾지 못하면 추측하지 말고 상태를 '소식 없음'으로 한다.
 - 마무리 도구는 save_followup 이다."""
+
+
+UPDATE_PROMPT = COMMON + """
+
+임무: 사용자가 폴더에 모아 둔 기사들에 대해, 그 뒤에 달라진 내용, 새 소식, 관련 기사를 골라 준다. 사용자는 매일 아침 이것만 본다.
+- 이미 아는 사실(폴더 기사 내용과 앞서 보여 준 소식)과 견줘, 새로운 사실이 있는 것만 고른다. 새 사실이 없는 기사는 버린다.
+- 같은 일을 다룬 기사가 여럿이면 하나만 고른다. 직접 취재했거나 내용이 더 자세한 기사, 그다음 먼저 나온 기사, 그다음 아직 목록에 없는 매체 순이다. 나머지 주소는 same_urls 에 적는다.
+- 사실이 다르면 같은 날 기사라도 따로 고른다. 예: '심사가 끝났다'와 '일정이 앞당겨졌다'는 서로 다른 두 소식이다. 날짜나 금액이 바뀐 것은 빠뜨리지 않는다.
+- 최대 4개. 적을수록 좋다. 고를 것이 없으면 items 를 비운다. 폴더 주제와 이름만 같은 소식, 주가 시황, 사설, 홍보 글은 고르지 않는다.
+- 폴더 기사의 내용이 바뀌었거나 그때 확정 안 된 것이 정해졌으면 '달라진 내용'이다. 이것이 가장 중요하다. before 에 그때 내용, after 에 지금 내용을 적는다.
+- '달라진 내용'은 반드시 기사나 공시 원문을 읽고 확인한 뒤 고른다. 읽지 못한 기사는 제목에 있는 사실만 쓰고 '새 소식'으로 고른다.
+- change 와 after 에는 url 로 건 그 문서에 적힌 사실만 쓴다. 다른 기사에서 본 내용이나 짐작한 관계를 섞지 않는다. before 와 after 는 같은 항목(같은 날짜, 같은 금액, 같은 결정)을 견준 것이어야 한다. 견줄 것이 없으면 '새 소식'이다.
+- 매일경제와 조선비즈는 AI 가 본문을 읽는 것을 막아 두었다. 열려고 하지 말고 제목만 참고한다.
+- 다음에 AI 없이 새 기사를 찾을 수 있게 keywords 와 companies 도 적는다.
+- 마무리 도구는 save_updates 다."""
 
 
 def _strings(description: str, count: int) -> dict[str, Any]:
@@ -82,6 +98,35 @@ SAVE_FOLLOWUP = {
                     "url": {"type": "string", "description": "답의 근거로 실제로 읽은 주소 하나. 없으면 빈 글자"},
                     "source": {"type": "string", "description": "근거 이름. 매체 이름이나 '전자공시'"},
                 }}}}}}
+
+KINDS = ("달라진 내용", "새 소식", "관련 기사")
+MAX_UPDATES = 4
+SAVE_UPDATES = {
+    "name": "save_updates", "description": "고른 소식을 사용자에게 보여 주고 일을 끝낸다.",
+    "input_schema": {
+        "type": "object", "required": ["items", "keywords", "companies"],
+        "properties": {
+            "items": {"type": "array", "maxItems": MAX_UPDATES, "items": {
+                "type": "object", "required": ["kind", "about", "title", "change", "url", "date", "same_urls"],
+                "properties": {
+                    "kind": {"type": "string", "enum": list(KINDS)},
+                    "about": {"type": "integer", "description": "관련된 폴더 기사 번호"},
+                    "title": {"type": "string", "description": "기사나 공시의 원래 제목"},
+                    "change": {"type": "string", "description": "새로 알게 된 사실 한 문장. 60자 안팎. '~했어요', '~예요'로 끝낸다('~했대요'는 쓰지 않는다). 이 문장만 읽어도 알 수 있게 무엇이 어떻게 됐는지를 먼저 쓴다. 예: 석유화학 재편이 올해 안에 끝나지 못하고 내년으로 넘어갔어요"},
+                    "before": {"type": "string", "description": "달라진 내용일 때만. 폴더 기사 때의 내용. 아주 짧게"},
+                    "after": {"type": "string", "description": "달라진 내용일 때만. 지금 내용. 아주 짧게"},
+                    "url": {"type": "string", "description": "기사나 공시 주소. 목록이나 검색에서 본 그대로"},
+                    "outlet": {"type": "string", "description": "매체 이름이나 '전자공시'"},
+                    "date": {"type": "string", "description": "나온 날짜 YYYY-MM-DD"},
+                    "same_urls": {"type": "array", "items": {"type": "string"}, "description": "같은 일을 다룬 다른 기사 주소"},
+                }}},
+            "keywords": _strings("기사 제목에서 이 폴더 소식을 알아볼 낱말. 2~6개. 너무 넓은 말은 두 낱말을 띄어 적는다. 예: 석유화학 재편", 6),
+            "companies": _strings("공시를 확인할 회사 이름. 없으면 비운다", 3),
+        }}}
+SEARCH_NEWS = {"name": "search_news", "description": "앱이 모아 둔 경제지 5곳(한국경제, 매일경제, 아시아경제, 조선비즈, 파이낸셜뉴스)의 최근 기사 제목을 찾는다. 띄어 쓴 낱말은 제목에 모두 있어야 한다.",
+               "input_schema": {"type": "object", "required": ["query", "why"], "properties": {
+                   "query": {"type": "string", "description": "낱말 한두 개"},
+                   "why": {"type": "string", "description": "사용자에게 보여 줄 찾는 이유. 20자 안팎의 쉬운 말"}}}}
 
 WHY = {"type": "string", "description": "사용자에게 보여 줄 찾는 이유. 20자 안팎의 쉬운 말"}
 FILING_TOOLS = [
@@ -180,6 +225,32 @@ def follow_message(case: dict[str, Any], today: str) -> str:
             + "\n사용자가 고른 질문\n" + fence_untrusted_doc(questions, source="questions"))
 
 
+def clean_folder(value: Any) -> dict[str, Any]:
+    """매일 확인할 폴더. 기사마다 제목과 그때 알려진 내용을 둔다."""
+    folder = value if isinstance(value, dict) else {}
+    articles = []
+    for item in (folder.get("articles") if isinstance(folder.get("articles"), list) else [])[:12]:
+        item = clean_case(item)
+        if item["title"] and item["url"]:
+            articles.append({k: item[k] for k in ("title", "url", "date", "summary", "settled", "open")})
+    return {"id": line(folder.get("id"), 40), "name": line(folder.get("name"), 40), "auto": folder.get("auto") is True,
+            "articles": articles}
+
+
+def update_message(folder: dict[str, Any], news: list[dict[str, Any]], filings: list[str], today: str) -> str:
+    articles = "\n".join(f"{n}. {a['date'] or '날짜 모름'} {a['title']} ({a['url']})\n   요약: {a['summary']}\n   그때 확정: "
+                         + " / ".join(a["settled"]) + "\n   그때 미정: " + " / ".join(a["open"])
+                         for n, a in enumerate(folder["articles"], 1))
+    shown = "\n".join(f"- {f['date']} {f['outlet']} {f['title']}: {f['change']}" for f in folder["finds"][:20])
+    listed = "\n".join(f"- {r['date'][:10]} {r['outlet']} {r['title']} {r['url']}"
+                       + "".join(f"\n    같은 소식: {s['outlet']} {s['title']} {s['url']}" for s in r["same"][:6]) for r in news)
+    return (f"오늘 날짜: {today}\n지난 확인: {folder['checked_day'] or '처음'}\n폴더 이름과 기사\n"
+            + fence_untrusted_doc(folder["name"] + "\n" + articles, source="folder")
+            + "\n앞서 보여 준 소식\n" + fence_untrusted_doc(shown or "없음", source="shown")
+            + "\n앱이 찾아 둔 새 기사 제목\n" + fence_untrusted_doc(listed or "아직 없음. 필요하면 직접 찾아라", source="rss")
+            + "\n새 공시\n" + fence_untrusted_doc("\n".join(filings) or "없음", source="dart"))
+
+
 # ---- 모델이 낸 결과 다듬기 ----
 
 def finish_sort(given: dict[str, Any], url: str, article: dict[str, str] | None) -> dict[str, Any] | None:
@@ -221,3 +292,53 @@ def finish_follow(given: dict[str, Any], case: dict[str, Any], known: set[str]) 
                         "now_date": clean_date(row.get("now_date")), "source": line(row.get("source"), 40)})
     return {"kind": "follow", "title": case["title"], "date": case["date"], "url": case["url"],
             "checked": time.strftime("%Y-%m-%d"), "results": results}
+
+
+def finish_update(given: dict[str, Any], folder: dict[str, Any], known: dict[str, dict[str, str]], read: set[str],
+                  today: str) -> dict[str, Any] | None:
+    """고른 소식. 본 적 없는 주소, 이미 보여 준 것, 서로 겹치는 것은 코드가 한 번 더 버린다.
+
+    known 은 주소별로 앱이 직접 확인한 제목·매체·날짜, read 는 본문까지 읽은 주소다.
+    """
+    if not isinstance(given.get("items"), list):
+        return None
+    bare = lambda url: url.split("#")[0].rstrip("/")
+    facts, opened = {bare(u): v for u, v in known.items()}, {bare(u) for u in read}
+    old = [*folder["articles"], *folder["finds"]]
+    used = {bare(x["url"]) for x in old} | {bare(s["url"]) for x in folder["finds"] for s in x["same"]}
+    shown, items = list(folder["finds"]), []
+    for row in given["items"]:
+        if not isinstance(row, dict) or len(items) >= MAX_UPDATES:
+            continue
+        url, change = clean_url(row.get("url")), line(row.get("change"), 200)
+        fact = facts.get(bare(url))
+        if not change or fact is None or bare(url) in used:
+            continue
+        title = re.sub(r"\s*(?:[-|<·–]|&lt;)\s*(?:한국경제|아시아경제|파이낸셜뉴스)\s*$", "", fact.get("title") or line(row.get("title"), 200))
+        number = row.get("about") if isinstance(row.get("about"), int) else 1
+        about = folder["articles"][min(max(number, 1), len(folder["articles"])) - 1]
+        date = (fact.get("date") or article_date("", "", url, today) or clean_date(row.get("date")))[:10]
+        if not date or date > today or (about["date"] and date < about["date"]):
+            continue   # 폴더 기사보다 먼저 나온 것은 뒷소식이 아니다
+        filing = "dart.fss.or.kr" in url   # 정정 공시는 제목이 늘 같으므로 접수번호(주소)로만 가른다
+        if not title or (not filing and any(same_story({"title": title, "date": date}, x) for x in shown)):
+            continue
+        kind = row.get("kind") if row.get("kind") in KINDS else "새 소식"
+        before, after = line(row.get("before"), 120), line(row.get("after"), 120)
+        if kind == "달라진 내용" and not (bare(url) in opened and before and after):
+            kind = "새 소식"
+        same, here = [], {bare(url)}
+        for other in row.get("same_urls") if isinstance(row.get("same_urls"), list) else []:
+            other = clean_url(other)
+            twin = facts.get(bare(other))
+            if twin and twin.get("title") and bare(other) not in used | here:
+                here.add(bare(other))
+                same.append({"url": other, "title": twin["title"], "outlet": twin.get("outlet") or urlsplit(other).hostname or ""})
+        used |= here
+        items.append({"kind": kind, "about": about["url"], "title": title, "change": change, "url": url, "date": date,
+                      "outlet": fact.get("outlet") or line(row.get("outlet"), 40) or urlsplit(url).hostname or "",
+                      "before": before if kind == "달라진 내용" else "", "after": after if kind == "달라진 내용" else "",
+                      "same": same[:8]})
+        shown.append(items[-1])
+    words = lambda key, count: [t for t in (line(v, 30) for v in (given.get(key) if isinstance(given.get(key), list) else [])[:count]) if len(t) > 1]
+    return {"kind": "update", "items": items, "keywords": words("keywords", 6), "companies": words("companies", 3)}
