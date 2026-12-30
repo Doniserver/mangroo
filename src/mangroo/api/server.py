@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import ipaddress
+import os
 import json
 import time
 import urllib.parse
@@ -12,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 
+from mangroo.assistant import Assistant, AssistantError
 from mangroo.collectors.base import KOREA_TIME, official_today
 from mangroo.collectors.registry import adapter_kind, load_registry
 from mangroo.config import (
@@ -577,6 +579,27 @@ def is_loopback_host(host: str) -> bool:
         return False
 
 
+AI_POSTS = ("/api/ai/ask", "/api/watches", "/api/watches/check", "/api/watches/remove")
+
+
+def same_origin(headers: Any) -> bool:
+    """돈이 드는 요청과 지켜보기 변경은 이 앱 화면에서 온 것만 받는다.
+
+    다른 웹사이트가 이 컴퓨터의 서버를 몰래 부르거나, 남의 도메인이 127.0.0.1 로 바뀌어 들어오는 것을 막는다.
+    밖에 공개할 때는 MANGROO_ALLOWED_HOSTS 에 주소를 적는다.
+    """
+    host = (headers.get("Host") or "").lower()
+    name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+    allowed = {"127.0.0.1", "localhost", "[::1]"}
+    allowed |= {h.strip().lower() for h in os.environ.get("MANGROO_ALLOWED_HOSTS", "").split(",") if h.strip()}
+    origin = headers.get("Origin")
+    if name not in allowed:
+        return False
+    if origin and urllib.parse.urlparse(origin).netloc.lower() != host:
+        return False
+    return (headers.get("Content-Type") or "").startswith("application/json")
+
+
 def create_app(service: MangrooService) -> Any:
     """Create FastAPI app if fastapi is installed; otherwise return the service for stdlib server."""
     if not FASTAPI_AVAILABLE or FastAPI is None:
@@ -711,6 +734,7 @@ def create_stdlib_server(
     port: int = 0,
 ) -> ThreadingHTTPServer:
     """Create stdlib ThreadingHTTPServer exposing the exact same 5-endpoint JSON contract."""
+    assistant = Assistant(service.index, service.ledger, Path(service.ledger.db_path).parent)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -738,6 +762,16 @@ def create_stdlib_server(
 
             if path == "/api/health":
                 self._send_json(HTTPStatus.OK, service.health())
+                return
+            if path == "/api/ai/status":
+                self._send_json(HTTPStatus.OK, assistant.status())
+                return
+            if path == "/api/ai/run":
+                run = assistant.get((qs.get("id") or [""])[0])
+                self._send_json(HTTPStatus.OK if run else HTTPStatus.NOT_FOUND, run or {"error": "not_found"})
+                return
+            if path == "/api/watches":
+                self._send_json(HTTPStatus.OK, {"watches": assistant.watches.list()})
                 return
             if path == "/api/briefing":
                 lens = (qs.get("lens") or ["semi_sales"])[0]
@@ -812,6 +846,25 @@ def create_stdlib_server(
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid JSON: {exc}"})
                 return
 
+            if path in AI_POSTS:
+                if not same_origin(self.headers) or not isinstance(payload, dict):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
+                    return
+                try:
+                    if path == "/api/ai/ask":
+                        body = {"run_id": assistant.start(payload)}
+                    elif path == "/api/watches":
+                        body = {"watch": assistant.watches.add(payload.get("url"), str(payload.get("folder_id") or ""))}
+                    elif path == "/api/watches/check":
+                        body = {"watch": assistant.watches.check(str(payload.get("id") or ""))}
+                    else:
+                        assistant.watches.remove(str(payload.get("id") or ""))
+                        body = {"status": "ok"}
+                except AssistantError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                self._send_json(HTTPStatus.OK, body)
+                return
             if path == "/api/feedback":
                 try:
                     self._send_json(HTTPStatus.OK, service.post_feedback(payload))

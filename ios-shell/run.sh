@@ -17,4 +17,7 @@ if ! curl -s -o /dev/null http://127.0.0.1:8771/app.html; then
 fi
 xcrun simctl terminate booted com.example.mangroo.team 2>/dev/null || true
 xcrun simctl launch booted com.example.mangroo.team
+# Mac 의 한/영 전환을 가상 휴대폰에도 맞춘다. 실패해도 앱 실행은 계속한다.
+DEVICE="$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)"
+sh dev/start_keyboard_sync.sh "$DEVICE" iphonesimulator || true
 open -a /Applications/Xcode.app/Contents/Applications/DeviceHub.app 2>/dev/null || true

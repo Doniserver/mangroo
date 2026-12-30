@@ -35,3 +35,12 @@ python3 scripts/validate_sources.py
 ```
 
 기본 런타임은 Python 3 표준 라이브러리로 동작하며, 선택형 프론티어 오픈소스는 승인 설치 시 자동 활성화됩니다. 비밀키는 `.env`에만 두고, `.env.example`만 저장소에 둡니다.
+
+## AI 도우미 (개선판)
+
+1. `.env` 파일의 `ANTHROPIC_API_KEY=` 뒤에 Claude API 키를 붙여 넣고 저장한다. 서버를 다시 켤 필요는 없다.
+2. `python3 scripts/serve.py` 로 켠 뒤 `app.html` 의 "AI 도우미"를 연다.
+
+- 모델은 `MANGROO_CLAUDE_MODEL`(기본 `claude-sonnet-5-6`), 하루 질문 수는 `MANGROO_AI_DAILY`(기본 50)로 바꾼다.
+- API 는 사용한 만큼 요금이 나온다. 웹 검색은 검색 요금이 따로 붙는다.
+- 밖에 공개할 때는 `MANGROO_ALLOWED_HOSTS` 에 접속 주소를 적어야 질문이 처리된다. 접속한 사람 모두가 같은 키와 지켜보기 목록을 쓴다.
