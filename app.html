@@ -12,7 +12,56 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./assets/mangroo-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./assets/mangroo-icon.svg">
+<script>
+// 넓은 화면(PC·태블릿)에서는 다른 색 배경 가운데에 휴대폰을 놓고 그 안에서 앱을 연다. 휴대폰과 설치한 앱은 그대로다.
+(function () {
+  "use strict";
+  const root = document.documentElement, wide = matchMedia("(min-width:700px) and (min-height:500px)");
+  if (window.top !== window.self) { root.classList.add("in-phone"); return; }
+  if (matchMedia("(display-mode:standalone)").matches) return;
+  if (!wide.matches) { wide.addEventListener("change", () => location.reload(), { once: true }); return; }
+  // 이 아래 앱 내용은 글자로만 읽고 실행하지 않는다. 앱은 휴대폰 안에서 따로 열린다
+  document.write('<plaintext hidden>');
+  const css = document.createElement("style");
+  css.textContent = `
+html,body{height:100%;margin:0}
+body{display:grid;place-items:center;background:#fff;overflow:hidden}
+.phone{--strip:#f3eee6;--mark:#2a2420;box-sizing:border-box;display:flex;flex-direction:column;width:414px;height:min(886px,calc(100dvh - 40px));padding:10px;border-radius:56px;background:#1b1d1f;box-shadow:0 0 0 2px #4b5356,0 28px 56px -20px rgba(20,24,26,.4)}
+.phone-top{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:46px;border-radius:46px 46px 0 0;background:var(--strip);color:var(--mark);font:600 15px/1 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;text-align:center}
+.phone-top i{width:104px;height:28px;border-radius:14px;background:#17191a}
+.phone-top svg{justify-self:center}
+.phone iframe{flex:1;min-height:0;width:100%;border:0;border-radius:0 0 46px 46px;background:var(--strip)}
+@media (max-width:699px),(max-height:499px){.phone{width:100%;height:100dvh;padding:0;border-radius:0;box-shadow:none}.phone-top{display:none}.phone iframe{border-radius:0}}`;
+  document.head.append(css);
+  document.addEventListener("DOMContentLoaded", () => {
+  const body = document.body;
+  body.innerHTML = `<div class="phone"><div class="phone-top" aria-hidden="true"><time></time><i></i><svg width="26" height="13" viewBox="0 0 26 13" fill="none" stroke="currentColor"><rect x=".5" y=".5" width="22" height="12" rx="3.5"/><rect x="2.5" y="2.5" width="18" height="8" rx="2" fill="currentColor" stroke="none"/><path d="M24.7 4.5v4" stroke-width="1.6" stroke-linecap="round"/></svg></div><iframe title="망루 앱" allow="clipboard-write"></iframe></div>`;
+  const phone = body.firstChild, clock = body.querySelector("time"), frame = body.querySelector("iframe");
+  const tick = () => { const d = new Date(); clock.textContent = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  tick();
+  setInterval(tick, 5000);
+  // 맨 위 띠를 지금 열린 화면과 같은 색으로 맞춘다
+  frame.addEventListener("load", () => {
+    const doc = frame.contentDocument, view = frame.contentWindow;
+    if (!doc || !doc.body) return;
+    const paint = () => {
+      const full = [...doc.querySelectorAll("dialog[open]")].filter((d) => d.getBoundingClientRect().top < 2).pop();
+      const look = view.getComputedStyle(full || doc.body);
+      phone.style.setProperty("--strip", look.backgroundColor);
+      phone.style.setProperty("--mark", look.color);
+    };
+    paint();
+    new view.MutationObserver(() => setTimeout(paint, 220)).observe(doc.documentElement, { attributes: true, subtree: true, attributeFilter: ["open", "data-mood", "data-theme"] });
+    view.focus();
+  });
+  frame.src = (location.search ? location.search + "&" : "?") + "phone=1" + location.hash;
+  if (location.search) history.replaceState(null, "", location.pathname + location.hash);
+  });
+})();
+</script>
 <style>
+.in-phone,.in-phone *{scrollbar-width:none}
+.in-phone body::after{display:none}
 :root{
   --font-ui:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
   --font-serif:"Noto Serif KR","Nanum Myeongjo","Apple Myungjo",ui-serif,Georgia,serif;
@@ -8268,7 +8317,7 @@ body.ui-v2 .ui5 .ui5-menu{left:var(--side)}
 
   const signIn = () => make("div", { class: "ui14-in" }, ...WITH.map(([id, name, art]) => {
     const ready = me.public && me.open && me.providers.includes(id);
-    const node = make("a", { "data-with": id, ...(ready ? { href: "/auth/" + id } : { role: "link", "aria-disabled": "true", tabindex: "0" }) });
+    const node = make("a", { "data-with": id, ...(ready ? { href: "/auth/" + id, target: "_top" } : { role: "link", "aria-disabled": "true", tabindex: "0" }) });
     node.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + art + "</svg>";
     node.append(name + "로 시작하기");
     if (!ready) {
@@ -8283,7 +8332,7 @@ body.ui-v2 .ui5 .ui5-menu{left:var(--side)}
       const res = await fetch("/api/account/" + what, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       if (!res.ok && res.status !== 403) throw new Error();
       if (what === "delete") try { for (const box of [localStorage, sessionStorage]) Object.keys(box).filter((k) => k.endsWith("@" + me.user.id)).forEach((k) => box.removeItem(k)); } catch (e) {}
-      location.replace("/app.html");
+      window.top.location.replace("/app.html");
     } catch (e) { said = "처리하지 못했어요. 잠시 뒤 다시 해 주세요."; paint(); }
   };
   const hello = (title, text) => make("div", { class: "ui14-hi" }, make("b", { text: title }), make("p", { text }));
