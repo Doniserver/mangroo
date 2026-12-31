@@ -5,7 +5,13 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), {
+    name: 'offline-reader',
+    generateBundle(_, bundle) {
+      const paths = Object.keys(bundle).filter(path => path.startsWith('assets/')).sort()
+      this.emitFile({ type:'asset', fileName:'offline-assets.js', source:`self.readerAssets=${JSON.stringify(paths)};` })
+    },
+  }],
   server: { proxy: { '/api': 'http://127.0.0.1:8766' } },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

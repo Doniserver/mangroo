@@ -42,6 +42,8 @@ export default function FollowupThread({data,offline}:{data:Analysis;offline:boo
   }
   return <section className="thread">
     <h2>이 기사에 이어 묻기</h2>
+    {!history.length && !pending && <div className="suggestions">{data.decision?.action_deck.sharp_questions.map(q=>
+      <button key={q} onClick={()=>setQuestion(q)}>{q}</button>)}</div>}
     {[...history,...(pending?[pending]:[])].map((t,i)=><div key={i}>
       <h3>{t.question}</h3>
       <small>{t.mode==='extractive'?'자료 발췌 / 모델 답변 아님':t.mode==='pending'?'출처 대조 중':'Gemini 답변'}</small>

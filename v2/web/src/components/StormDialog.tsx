@@ -5,7 +5,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { findAndReplace } from 'mdast-util-find-and-replace'
 import type { Root, Link } from 'mdast'
-import { ArrowUpRight, BookOpen, Download, X } from 'lucide-react'
+import { BookOpen, Download, X } from 'lucide-react'
 import { post, snapshot, TIMEOUT, type Analysis, type Dossier } from '../api'
 import { download } from './CitationReader'
 
@@ -18,7 +18,7 @@ function citationLinks(count:number) {
   }
 }
 
-export default function StormDialog({data,offline}:{data:Analysis;offline:boolean}) {
+export default function StormDialog({data,offline}:{data?:Analysis;offline:boolean}) {
   const [report,setReport] = useState<Dossier>()
   const active = useRef<AbortController|null>(null)
   useEffect(()=>()=>active.current?.abort(),[])
@@ -30,21 +30,22 @@ export default function StormDialog({data,offline}:{data:Analysis;offline:boolea
     const request = new AbortController()
     active.current=request
     try {
-      if (offline) throw Error()
+      if (offline || !data) throw Error()
       const book=await post<Dossier>('storm',{topic:data.article.title,id:data.id,sources:data.sources},TIMEOUT.report,request.signal)
       if(!request.signal.aborted) setReport(book)
     } catch {
       if(request.signal.aborted) return
       try {
-        const {storm} = await snapshot()
+        const {storm,analyses} = await snapshot(request.signal)
         if(request.signal.aborted) return
+        const issue = data ?? analyses[0]
         const book = typeof storm.markdown==='string' ? storm as Dossier :
-          (storm as Record<string,Dossier>)[data.id] || (storm as Record<string,Dossier>)[data.input]
-        if (!book || !(book.topic===data.article.title || book.sources.some(r=>data.sources.some(s=>s.url===r.url)))) throw Error()
+          (storm as Record<string,Dossier>)[issue.id] || (storm as Record<string,Dossier>)[issue.input]
+        if (!book || !(book.topic===issue.article.title || book.sources.some(r=>issue.sources.some(s=>s.url===r.url)))) throw Error()
         setReport(book)
         setSaved(true)
       } catch {
-        if(request.signal.aborted) return
+        if(request.signal.aborted || !data) return
         const markdown=data.sources.map((s,i)=>`## ${s.title} [${i+1}]\n\n${s.text.slice(0,420)} [${i+1}]`).join('\n\n')
         setReport({topic:data.article.title,markdown,sources:data.sources,personas:[],mode:'extractive'})
         setSaved(true)
@@ -53,16 +54,15 @@ export default function StormDialog({data,offline}:{data:Analysis;offline:boolea
   }
   const label=report?.mode==='extractive'?'출처별 원문 발췌':report?.mode==='multi_perspective_gemini'?'Gemini 세 관점 분석':report?.mode==='storm'?'STORM 심층 보고서':'심층 보고서'
   return <Dialog.Root onOpenChange={v=>{if(v)void load();else {active.current?.abort();setBusy(false)}}}>
-    <Dialog.Trigger className="storm"><BookOpen/> STORM 심층 보고서 <ArrowUpRight/></Dialog.Trigger>
+    <Dialog.Trigger className="storm" aria-label="STORM 심층 보고서"><BookOpen aria-hidden="true"/><span>STORM</span></Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay className="shade"/>
       <Dialog.Content className="publication" aria-describedby={undefined}>
         <Dialog.Close className="close" aria-label="보고서 닫기"><X/></Dialog.Close>
         <small>{label} {saved || report?.cached?' / 저장 자료':''}</small>
-        <Dialog.Title>{report?.topic || data.article.title}</Dialog.Title>
+        <Dialog.Title>{report?.topic || data?.article.title || '첫 면 심층 보고서'}</Dialog.Title>
+        {!busy && !report && <p role="alert">저장된 보고서를 열지 못했습니다. 다시 시도해 주세요.</p>}
         {busy && <div role="status"><progress aria-label="보고서 준비 중"/><p>출처 대조와 인터뷰 기록을 준비합니다. 최대 3분이 걸릴 수 있습니다.</p></div>}
-        {report?.reason && <p>{report.reason}</p>}
-        {report && !report.conversation_log?.length && <p>이 보고서에는 STORM 인터뷰 기록이 없습니다.</p>}
         {report?.mode==='extractive' && <p>심층 분석 대신 출처의 문장을 그대로 모았습니다. AI 판정이나 인터뷰 결과가 아닙니다.</p>}
         {report && <>
           <Tabs.Root defaultValue="report">

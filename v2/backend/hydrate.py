@@ -3,6 +3,8 @@ import json
 import os
 import re
 import socket
+import ssl
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -10,7 +12,6 @@ from urllib.parse import urljoin, urlsplit
 
 import trafilatura
 import urllib3
-from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / "v2/runtime"
@@ -21,12 +22,7 @@ SAMPLES = ("https://www.yna.co.kr/view/AKR20261228061100003",
 _pool = ThreadPoolExecutor(4)
 
 
-def _keys():
-    values = dotenv_values(ROOT / ".env", interpolate=False)
-    return {k: os.getenv(k) or values.get(k) for k in ("GEMINI_API_KEY", "OPENDART_API_KEY", "EXA_API_KEY")}
-
-
-KEYS = _keys()
+KEYS = {k: os.getenv(k) for k in ("GEMINI_API_KEY", "OPENDART_API_KEY", "EXA_API_KEY")}
 
 
 def domain(url):
@@ -70,6 +66,15 @@ def validate(url):
         raise Rejected() from None
 
 
+def _system_roots():
+    if sys.platform != "darwin" or "SSL_CERT_FILE" in os.environ or "SSL_CERT_DIR" in os.environ:
+        return None
+    paths = ssl.get_default_verify_paths()
+    if not paths.cafile and not paths.capath and Path("/etc/ssl/cert.pem").is_file():
+        return "/etc/ssl/cert.pem"
+    return None
+
+
 def _get(url, end):
     for _ in range(6):
         p = validate(url)
@@ -84,7 +89,8 @@ def _get(url, end):
             raise Rejected()
         # Pin the checked IP through connect; retain the original TLS identity.
         ip = str(addrs[0])
-        pool = (urllib3.HTTPSConnectionPool(ip, port, server_hostname=host, assert_hostname=host)
+        pool = (urllib3.HTTPSConnectionPool(ip, port, server_hostname=host, assert_hostname=host,
+                                          ca_certs=_system_roots(), cert_reqs=ssl.CERT_REQUIRED)
                 if tls else urllib3.HTTPConnectionPool(ip, port))
         with pool:
             r = pool.urlopen("GET", p._replace(scheme="", netloc="", fragment="").geturl() or "/",
@@ -112,13 +118,15 @@ def _extract(url, end):
     title = date = text = ""
     try:
         url, raw = _get(url, end - 2)
-        doc = trafilatura.bare_extraction(raw, url=url, favor_precision=True, include_comments=False,
-                                         include_tables=True, deduplicate=True, with_metadata=True)
-        if doc:
-            title, date, text = doc.title or "", doc.date or "", doc.text or ""
+        from .media import extract as read_media
+        pack = read_media(raw, url)
+        title, date, text = pack["title"], pack["date"], pack["text"]
         if len(text) >= 120:
+            photo = pack["photos"][0]["url"] if pack["photos"] else ""
+            credit = pack["photos"][0]["credit"] if pack["photos"] else ""
             return dict(source(url, title or text[:70], text[:16000], date), via="trafilatura",
-                        author=doc.author or "", date=date, sitename=doc.sitename or "", tags=doc.tags or [])
+                        author=pack["author"], date=date, sitename=pack["sitename"], tags=pack["tags"],
+                        photos=pack["photos"], tables=pack["tables"], image=photo, credit=credit)
     except Rejected:
         raise
     except (OSError, urllib3.exceptions.HTTPError, ValueError, TypeError):
@@ -143,12 +151,13 @@ def hydrate(value):
         job.cancel()
         if isinstance(exc, Rejected) and exc.code != "paste_guide":
             raise
-        if value in SAMPLES[:2]:
-            for item in json.loads((ROOT / "assets/live_snapshot.json").read_text())["sample_analyses"]:
-                if item["input"].get("url") == value:
-                    info = item["analysis"]["input"]
-                    return dict(source(value, info["title"], item["input"]["text"], info["published_at"]), via="저장 발췌")
-        if value == SAMPLES[2]:
-            title = '한은 "내년 물가·성장·금융안정 종합 고려해 기준금리 결정"'
-            return dict(source(value, title, title, "2026-12-26"), via="저장 제목")
+        if value in SAMPLES:
+            try:
+                saved = json.loads((ROOT / "v2/web/public/snapshot_v2.json").read_text())["analyses"]
+                for item in saved:
+                    article = item["article"]
+                    if article["url"] == value and article.get("text"):
+                        return dict(article, via="저장 발췌")
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
         raise Rejected("paste_guide", "원문을 읽지 못했습니다. 기사 본문을 붙여 넣어 주세요.") from None

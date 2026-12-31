@@ -1,13 +1,14 @@
 import re
 import sqlite3
 import time
+from collections import Counter
 from datetime import date, timedelta
 
 import requests
 
 from .financial import METRICS
 from .hydrate import RUNTIME, source, validate
-from .research import BANNED, KEYS, MIRRORS, domain, nouns
+from .research import BANNED, KEYS, MIRRORS, STOP, domain, mirror, nouns
 from .synthesize import db
 
 ROLES = ("upstream_primary","past_prediction_receipt","cross_sector_domino","steelman_counter")
@@ -34,9 +35,24 @@ def blocked(url, hosts):
     return any(host==item or host.endswith("."+item) for item in hosts)
 
 
-def dated_row(url,title,text,published,kind,why,role):
+PAST_MAX_DAYS = 548
+PAST_MIN_DAYS = 183
+
+
+def attach_media(row, item):
+    from .media import safe_https
+    image, icon = safe_https(item.get("image") or ""), safe_https(item.get("favicon") or "")
+    if image:
+        row["image"] = image
+    if icon:
+        row["favicon"] = icon
+    return row
+
+
+def dated_row(url,title,text,published,kind,why,role,item=None):
     row = source(url,title,text,published,kind)
-    return dict(row,role=role,why=why,published_at=published)
+    row = dict(row,role=role,why=why,published_at=published)
+    return attach_media(row, item or {})
 
 
 def official(url):
@@ -57,8 +73,13 @@ def repeated_release(item, article):
 
 
 def topic_terms(article):
-    return list(dict.fromkeys(term for term in nouns(article["title"]+" "+article["text"][:500])
-                              if term.isalnum() and len(term)>=2))[:5]
+    terms = nouns(article["title"].split("|")[0]+" "+article["text"][:500])
+    return list(dict.fromkeys(re.sub(r"(?<=..)만$", "", term) for term in terms
+                              if term not in STOP and not term.endswith("다")))[:5]
+
+
+def on_topic(article, text):
+    return any(term in text for term in topic_terms(article))
 
 
 def subject_query(article):
@@ -95,7 +116,7 @@ def primary(article, hosts, end):
         stated = year[0][:4] if year else ""
         label = "공식 기관 보고서입니다." if not stated or stated==published else f"{published}년 자료라 {stated}년 발표와 기간이 다릅니다."
         rows.append(dated_row(item["url"],item["title"],item["text"],str(item.get("publishedDate") or "")[:10],
-                              "cross",label,"upstream_primary"))
+                              "cross",label,"upstream_primary",item))
     if rows:
         return rows[:2]
     with db() as conn:
@@ -117,10 +138,19 @@ def primary(article, hosts, end):
     return rows[:2]
 
 
+def against_reality(article, quote):
+    numbers = re.findall(r"\d+(?:[,.]\d+)*", quote)
+    if numbers and all(number in article.get("text","") for number in numbers):
+        return "과거 전망의 숫자가 현재 기사에도 있습니다. 숫자만으로 실현을 확정하지 않습니다."
+    return "과거 전망 문장입니다. 현재 기사 숫자와 그대로 겹치지는 않습니다."
+
+
 def predictions(article, hosts, end):
     today = date.today()
-    start, stop = today-timedelta(days=548), today-timedelta(days=183)
-    terms = nouns(article["title"]+" "+article["text"][:500])[:5]
+    start, stop = today-timedelta(days=PAST_MAX_DAYS), today-timedelta(days=PAST_MIN_DAYS)
+    terms = topic_terms(article)
+    if not terms:
+        return []
     query = " ".join(terms)
     rows = []
     with db() as conn:
@@ -132,8 +162,8 @@ def predictions(article, hosts, end):
                                  (" OR ".join(f'"{term}"' for term in terms if term.isalnum()),start.isoformat(),stop.isoformat())).fetchall()
             for url,title,text,published in found:
                 quote = forecast_sentence(text)
-                if quote and not blocked(url,hosts):
-                    rows.append(dated_row(url,title,quote,published,"cross","과거 전망 문장입니다. 확정 실적이 아닙니다.","past_prediction_receipt"))
+                if quote and on_topic(article,quote) and not blocked(url,hosts):
+                    rows.append(dated_row(url,title,quote,published,"cross",against_reality(article,quote),"past_prediction_receipt"))
     if rows or time.monotonic()>=end or not KEYS["EXA_API_KEY"]:
         return rows[:2]
     response = requests.post("https://api.exa.ai/search",timeout=max(.1,end-time.monotonic()),allow_redirects=False,
@@ -147,9 +177,9 @@ def predictions(article, hosts, end):
         if blocked(item.get("url",""),hosts) or not item.get("text"):
             continue
         quote = forecast_sentence(item["text"])
-        if quote and official(item["url"]):
+        if quote and on_topic(article,quote) and official(item["url"]):
             rows.append(dated_row(item["url"],item["title"],quote,str(item.get("publishedDate") or "")[:10],
-                              "cross","기관 자료의 과거 전망 문장입니다.","past_prediction_receipt"))
+                              "cross",against_reality(article,quote),"past_prediction_receipt",item))
     return rows[:2]
 
 
@@ -167,11 +197,12 @@ def domino(article, hosts, end):
     rows = []
     for item in response.json().get("results",[]):
         need = r"전력|데이터센터|전력망" if sector else "|".join(map(re.escape,topic_terms(article)[:2]))
-        if blocked(item.get("url",""),hosts+list(PRESS)) or repeated_release(item,article) or not re.search(need,item.get("text","")):
+        if (blocked(item.get("url",""),hosts+list(PRESS)) or repeated_release(item,article)
+                or not on_topic(article,item.get("text","")) or not re.search(need,item.get("text",""))):
             continue
         why = "반도체 수요와 데이터센터 전력 수요가 본문에서 함께 확인됩니다." if sector else f"{topic_terms(article)[0]}의 인접 영향이 본문에 있습니다."
         rows.append(dated_row(item["url"],item["title"],item["text"],str(item.get("publishedDate") or "")[:10],
-                              "cross",why,"cross_sector_domino"))
+                              "cross",why,"cross_sector_domino",item))
     return rows[:2]
 
 
@@ -186,10 +217,11 @@ def counter(article, hosts, end):
     rows = []
     for item in response.json().get("results",[]):
         evidence = re.search(r"[^\n]*(?:둔화|공급\s*과잉|과잉)[^\n]*",item.get("text",""))
-        if blocked(item.get("url",""),hosts+list(PRESS)) or repeated_release(item,article) or not evidence:
+        if (blocked(item.get("url",""),hosts+list(PRESS)) or repeated_release(item,article)
+                or not evidence or not on_topic(article,item["text"])):
             continue
         rows.append(dated_row(item["url"],item["title"],item["text"],str(item.get("publishedDate") or "")[:10],
-                              "opposition",f"하방 근거: {evidence[0][:80]}","steelman_counter"))
+                              "opposition",f"하방 근거: {evidence[0][:80]}","steelman_counter",item))
     return rows[:2]
 
 
@@ -229,24 +261,59 @@ def sector_context(article):
     return rows
 
 
-def history(article, hosts):
-    terms = [term for term in nouns(article["title"]) if term.isalnum()][:4]
+def history(article, hosts, related=()):
+    from .press_vectors import related_press
+    from .viz import day
+    title = [term for term in nouns(article["title"]) if term not in STOP]
+    body = Counter(term for term in nouns(article["text"]) if term not in STOP and not term.endswith("다"))
+    terms = list(dict.fromkeys(title[:4] + [term for term,_ in body.most_common(8)]))
     if not terms:
         return []
-    today = date.today()
+    end = date.fromisoformat(day(article) or date.today().isoformat())
+    start = (end-timedelta(days=365)).isoformat()
+    query = " OR ".join(f'"{term}"*' for term in terms)
+    found = []
     with db() as conn:
-        if not conn.execute("SELECT name FROM sqlite_master WHERE name='historical_corpus'").fetchone():
-            return []
-        found = conn.execute("""SELECT c.url,c.title,c.text,c.published_at FROM historical_corpus c
-                                JOIN historical_corpus_fts f ON f.rowid=c.rowid
-                                WHERE historical_corpus_fts MATCH ? AND c.published_at>=?
-                                ORDER BY c.published_at LIMIT 8""",
-                             (" OR ".join(f'"{term}"' for term in terms),(today-timedelta(days=365)).isoformat())).fetchall()
-    rows=[]
-    for url,title,text,published in found:
-        if not blocked(url,hosts):
-            rows.append(dated_row(url,title,text[:500],published,"cross","저장된 과거 자료입니다.","historical_context"))
-    return rows
+        for hit in related:
+            row = conn.execute("""SELECT json_extract(result,'$.article.url'),json_extract(result,'$.article.title'),
+                                         json_extract(result,'$.article.text'),json_extract(result,'$.article.published_at')
+                                  FROM v2_1 WHERE id=? AND json_extract(result,'$.article.url')=json_extract(result,'$.input')
+                                  AND json_extract(result,'$.article.url')!=''""",(hit["id"],)).fetchone()
+            if row:
+                found.append((*row,"유사 기사"))
+        for table in ("historical_corpus","corpus_archive"):
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table+"_fts",)).fetchone():
+                continue
+            found.extend(conn.execute(f"""SELECT c.url,c.title,c.text,c.published_at,'본문 검색'
+                FROM {table} c JOIN {table}_fts f ON f.rowid=c.rowid
+                WHERE {table}_fts MATCH ? AND c.channel='cross' AND c.published_at BETWEEN ? AND ?
+                ORDER BY f.rank,c.published_at DESC,c.url""",(query,start,end.isoformat())))
+    press = related_press(" ".join(terms), 30, through=end.isoformat())
+    publishers = {item["url"]: item["publisher"] for item in press["items"]}
+    found.extend((item["url"], item["title"], item["excerpt"] or item["title"], item["date"], "공개 RSS")
+                 for item in press["items"])
+    rows = {}
+    for url,headline,text,published,via in found:
+        published = day(dict(published_at=published))
+        rss = via == "공개 RSS"
+        if (not start <= published <= end.isoformat() or not text or not headline or (not rss and text == headline)
+                or url in rows or blocked(url,hosts) or mirror(url)):
+            continue
+        if rss:
+            content = (headline+" "+text).casefold()
+            matches = {term for term in terms if term.casefold() in content}
+        else:
+            matches = set(terms).intersection(nouns(headline+" "+text))
+        if len(matches) < min(2,len(terms)):
+            continue
+        if not matches.intersection(title) and not any(len(matches.intersection(nouns(line)))>=min(2,len(terms))
+                                                       for line in re.split(r"(?<=[.!?])\s+|\n+",text)):
+            continue
+        row = dated_row(url,headline,text[:1600],published,"cross","저장 기사입니다. 독립 검증 자료가 아닙니다.","historical_context")
+        if rss:
+            row.update(sitename=publishers[url], rss_only=True, why="공개 뉴스 제목·발췌입니다. 독립 검증 자료가 아닙니다.")
+        rows[url] = (len(matches),dict(row,via=via))
+    return [row for _,row in sorted(rows.values(),key=lambda item:item[0],reverse=True)[:8]]
 
 
 def local_filings(text):

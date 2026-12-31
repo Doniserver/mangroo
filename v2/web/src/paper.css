@@ -2,9 +2,9 @@
 @import "shadcn/tailwind.css";
 
 :root {
-  --paper:#f8f7f4; --sheet:#fff; --ink:#141413; --sub:#57534e; --rule:#e5e2dc;
-  --signal:#c84b24; --blue:#2e5a88; --rust:#a83b19; --seal:#ae401e; --white:#fff; --green:#1b6b58; --ochre:#80501c;
-  --fog:#21190e61; --shadow:#49351c12;
+  --paper:#F8F8FA; --sheet:#fff; --ink:#09090B; --sub:#52525B; --rule:#DCDCE1;
+  --signal:#C84B24; --blue:#1D4ED8; --rust:color-mix(in srgb,var(--signal) 90%,var(--ink)); --seal:var(--ink); --white:var(--sheet); --green:#05674E; --ochre:#924801;
+  --fog:#09090B66; --shadow:#09090B14;
   --sans:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
   --serif:"Noto Serif KR","AppleMyungjo","Batang",serif;
   --s:4px; --xs:8px; --sm:12px; --md:16px; --lg:20px; --xl:24px; --xxl:32px;
@@ -13,18 +13,10 @@
   --primary:var(--seal); --primary-foreground:var(--white); --ring:var(--rust);
   --tint:color-mix(in srgb,var(--rust) 7%,var(--sheet));
 }
-[data-mood=ink] {
-  --signal:#ff9e79; --blue:#94c4fc;
-  --paper:#222320; --sheet:#2a2b28; --ink:#f6f0e6; --sub:#d2c7b8; --rule:#50504a;
-  --rust:#ffa58a; --green:#96d3ad; --ochre:#f6c07e; color-scheme:dark;
-}
-[data-mood=pine] {
-  --paper:#e5ece4; --sheet:#f5f8f2; --ink:#1e3025; --sub:#415948; --rule:#c9d6cb;
-  --rust:#215a48; --seal:#215a48;
-}
-[data-mood=sky] {
-  --paper:#e9edf1; --sheet:#f9fafb; --ink:#1c2d3c; --sub:#455764; --rule:#cdd7e0;
-  --rust:#275278; --seal:#275278;
+[data-theme=dark] {
+  --paper:#0C0C0E; --sheet:#16161A; --ink:#FAFAFA; --sub:#C2C2CC; --rule:#27272A;
+  --blue:#91B5FF; --signal:#FF9079; --rust:var(--signal); --green:#56DCB2; --ochre:#F6AC48;
+  --seal:#FAFAFA; --fog:#00000088; --shadow:#00000055; color-scheme:dark;
 }
 * { box-sizing:border-box; min-width:0 }
 html { background:var(--paper); overflow-x:clip; scroll-padding-top:72px }
@@ -49,7 +41,7 @@ small,time { font-size:var(--tiny); color:var(--sub); font-variant-numeric:tabul
 .topbar nav,.tools,.tools button,.brand,.meta,.trace,.factline,.rubric,.stages,.stages span,.source small,.proof {
   display:flex; align-items:center; gap:var(--xs)
 }
-.topbar nav { justify-content:space-between; height:84px; gap:var(--xxl) }
+.topbar nav { justify-content:space-between; height:100%; gap:var(--xxl) }
 .brand { font:700 1.55rem var(--serif); letter-spacing:-.06em; flex:none }
 .brand img { width:var(--xxl) }
 .tools { flex:none; gap:var(--xl); color:var(--sub); font-size:var(--small); font-weight:550 }
@@ -97,11 +89,10 @@ kbd { border:1px solid var(--rule); padding-inline:var(--s); font:var(--tiny)/1.
 .samples strong { color:var(--area); padding:0 var(--md) var(--md); font-size:2.25rem; line-height:1.1; font-weight:600 }
 .samples small { margin-left:var(--xs); font-weight:500 }
 .samples button>small { margin:var(--md) }
-.compact { position:sticky; top:0; z-index:10; background:var(--sheet); border-bottom:1px solid var(--rule); animation:appear .24s ease-out }
-.compact nav { height:51px }
-.compact .brand { font-size:1.25rem }
+.compact { position:sticky; top:0; z-index:12; height:56px; background:var(--sheet); border-bottom:1px solid var(--rule) }
+.compact .brand { font-size:1.625rem; color:var(--ink) }
 .compact .brand img { width:28px }
-.compact .finder { flex:1; height:36px; max-width:640px; border-radius:var(--xs); box-shadow:none; padding:0 var(--s) 0 var(--sm); font-size:var(--unit); gap:var(--xs) }
+.compact .finder { flex:1; height:36px; max-width:480px; margin-left:auto; border-radius:var(--s); box-shadow:none; padding:0 var(--s) 0 var(--sm); font-size:var(--unit); gap:var(--xs) }
 .compact textarea { white-space:nowrap; overflow:hidden; font-size:var(--small) }
 .compact .finder button { width:28px; height:28px; border-radius:var(--s) }
 .compact .finder button svg { width:var(--md); height:var(--md) }
