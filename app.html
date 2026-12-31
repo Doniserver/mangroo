@@ -6595,6 +6595,10 @@ body.ui-v2 .article-tools button[hidden]{display:none}
   .ui2-nav svg{box-sizing:content-box;padding:4px 14px;border-radius:999px}
   .ui2-nav button[aria-current="page"] svg{background:var(--accent-soft)}
   .ui2-nav button{position:relative}
+  /* 가운데 홈은 막대 위로 올라온 망루 원으로 부각한다 */
+  .ui2-nav button[data-tab="read"]{justify-content:flex-end;padding-bottom:9px}
+  .ui2-nav button[data-tab="read"] svg{box-sizing:border-box;width:62px;height:62px;padding:13px;margin-top:-34px;border:3px solid var(--teal);border-radius:50%;background:var(--surface);color:var(--teal);box-shadow:0 8px 16px rgba(var(--shadow-c),.24)}
+  .ui2-nav button[data-tab="read"][aria-current="page"] svg{background:var(--accent-soft)}
   .ui2-nav button[data-dot]::after{content:"";position:absolute;top:9px;left:calc(50% + 9px);width:9px;height:9px;border:2px solid var(--surface);border-radius:50%;background:#c8452f}
   body.ui-v2{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
   body.ui-v2 dialog.drawer:not(#toolsDrawer){padding-bottom:calc(100px + env(safe-area-inset-bottom))}
@@ -6632,6 +6636,7 @@ body.ui-v2 .article-tools button[hidden]{display:none}
 
   // 아이콘 라이브러리가 연결돼 있지 않아 빈칸이던 자리를 직접 그린 선 그림으로 채운다.
   const ICONS = {
+    tower: "M3 9C7 8.6 10.2 6.8 12 3.6 13.8 6.8 17 8.6 21 9ZM7 9v4M17 9v4M12 9v4M5 13h14M8.6 13 7 21M15.4 13 17 21M8 17h8",
     inbox: "M4 13l3-8h10l3 8v6H4zM4 13h5l1 3h4l1-3h5", link: "M10 14l4-4M9 8l2-2a4 4 0 016 6l-2 2M15 16l-2 2a4 4 0 01-6-6l2-2",
     "corner-down-left": "M19 5v7a3 3 0 01-3 3H5M9 11l-4 4 4 4", "sliders-horizontal": "M4 7h9M17 7h3M13 5v4M4 17h3M11 17h9M11 15v4",
     bookmark: "M6 4h12v16l-6-4-6 4z", rss: "M5 11a8 8 0 018 8M5 5a14 14 0 0114 14M6 18h.01", download: "M12 4v11M7 11l5 5 5-5M5 20h14",
@@ -6662,7 +6667,7 @@ body.ui-v2 .article-tools button[hidden]{display:none}
   const closeAll = () => document.querySelectorAll("dialog[open]").forEach((d) => d.close());
 
   // 브리핑은 탭에서만 뺐다. 되살리려면 ["today", "브리핑", "radar"] 를 다시 넣는다
-  const TABS = [["read", "홈", "home"], ["news", "새 소식", "news"], ["ai", "AI 도우미", "spark"], ["vault", "보관함", "folder"], ["me", "내 계정", "user"]];
+  const TABS = [["vault", "보관함", "folder"], ["ai", "AI 도우미", "spark"], ["read", "홈", "tower"], ["news", "새 소식", "news"], ["me", "내 계정", "user"]];
   const GO = {
     read: () => { const here = !$("dialog[open]"); closeAll(); window.mangrooRead?.tab(here); },
     vault: () => { closeAll(); $("#vaultOpen").click(); },
@@ -8094,6 +8099,11 @@ section.ui6-part .ui11-ask h5{margin:0 0 4px;font:700 17px/1.45 var(--serif);col
 <style>
 .ui9-news .drawer-title{margin-bottom:0}
 .ui9-news .drawer-title h2{outline:0}
+/* 내 계정 배경: 홈의 망루 풍경을 버튼 아래에 옅게 깐다 */
+#accountDrawer>:is(form,div:not(.ui14-bg)){position:relative;z-index:1}
+.ui14-bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;opacity:.3}
+.ui14-bg .ui7-tower{position:absolute;left:-12%;bottom:110px;width:124%;height:clamp(120px,calc(100dvh - 482px),287px);-webkit-mask:none;mask:none}
+.ui14-bg::after{content:"";position:absolute;inset:auto 0 0;height:111px;background:var(--teal)}
 .ui9-state{margin:10px 0 12px;font-size:13px;line-height:1.5;color:var(--ink2)}
 .ui13-pick{display:flex;gap:8px;margin:0 calc(-1*var(--side,16px)) 4px;padding:2px var(--side,16px) 8px;overflow-x:auto;scrollbar-width:none}
 .ui13-pick::-webkit-scrollbar{display:none}
@@ -8312,6 +8322,8 @@ body.ui-v2 .ui5 .ui5-menu{left:var(--side)}
   const body = make("div");
   const dialog = make("dialog", { id: "accountDrawer", class: "drawer ui9-news", "aria-label": "내 계정" },
     make("form", { method: "dialog", class: "drawer-title" }, make("h2", { text: "내 계정", tabindex: "-1", autofocus: "" }), make("button", { text: "닫기" })), body);
+  const tower = document.querySelector(".ui7-home .ui7-tower");
+  if (tower) dialog.prepend(make("div", { class: "ui14-bg", "aria-hidden": "true" }, tower.cloneNode(true)));
   if (window.mangrooNav) dialog.append(window.mangrooNav("me"));
   document.body.append(dialog);
 
