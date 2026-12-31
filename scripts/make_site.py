@@ -24,7 +24,7 @@ JOIN = """<script>
   const server = __SERVER__, ctrl = new AbortController();
   setTimeout(() => ctrl.abort(), 6000);
   fetch(server + "/api/gate", { cache: "no-store", signal: ctrl.signal }).then((r) => r.json())
-    .then((gate) => { if (gate.open === true) location.replace(server + "/app.html"); }).catch(() => {});
+    .then((gate) => { if (gate.open === true) window.top.location.replace(server + "/app.html"); }).catch(() => {});
 })();
 </script>
 """

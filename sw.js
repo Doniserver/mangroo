@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "mangroo-pwa-v32-ours";
+const CACHE_NAME = "mangroo-pwa-v35-ours";
 // 발표장 Wi-Fi 지연을 흡수하되 구버전 스냅샷 고착을 막기 위한 Network-First 상한 (2.8초)
 const SW_SNAPSHOT_TIMEOUT_MS = 2800;
 const SHELL_ASSETS = [
