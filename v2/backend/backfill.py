@@ -6,13 +6,13 @@ from datetime import date, timedelta
 import requests
 
 from .financial import FILING, METRICS, REPORTS, registry, request as dart_request
-from .hydrate import BANNED, KEYS, RUNTIME, domain, source, validate
-from .research import MIRRORS
+from .hydrate import BANNED, KEYS, RUNTIME, source, validate
+from .research import MIRRORS, mirror
 from .synthesize import db
 
 COMPANIES = ("삼성전자","SK하이닉스","LG에너지솔루션","현대자동차","POSCO홀딩스",
              "LG화학","삼성바이오로직스","NAVER","카카오","한미반도체","기아","HD한국조선해양")
-TOPICS = ("AI","semiconductors","systems")
+TOPICS = ("AI","semiconductors")
 QUERIES = ("한국 반도체 배터리 철강 화학 산업", "한국은행 기준금리 환율",
            "AI 모델 인공지능 규제", "과거 전망 예측 실적")
 EXCLUDED = list(BANNED + MIRRORS)
@@ -197,7 +197,8 @@ def store_articles(conn, selected, when):
 
 
 def incremental(conn, today, when):
-    existing = {row[0] for row in conn.execute("SELECT url FROM corpus_archive WHERE channel='dart'")}
+    existing = {row[0] for row in conn.execute("""SELECT url FROM historical_corpus WHERE channel='dart'
+                                                UNION SELECT url FROM corpus_archive WHERE channel='dart'""")}
     existing.update(conn.execute("SELECT DISTINCT corp_code,fiscal_year FROM corp_financials"))
     archived, selected = archived_articles(conn,today)
     return existing, archived, selected
@@ -267,17 +268,18 @@ def collect_articles(existing, today):
                 continue
             for item in results:
                 url = item.get("url") or ""
-                host = domain(url)
-                if url in seen or any(host==item or host.endswith("."+item) for item in EXCLUDED):
+                if url in seen:
                     continue
-                text = item.get("text") or ""
+                title, text = (item.get("title") or "").strip(), (item.get("text") or "").strip()
+                published = dated(item.get("publishedDate"))
+                if not title or not text or title == text or not start.isoformat() <= published <= end.isoformat():
+                    continue
                 try:
                     validate(url)
-                    published = dated(str(item.get("publishedDate") or "").replace("Z","+00:00"))
-                    row = source(url,item.get("title") or "",text,published,"cross")
+                    if mirror(url):
+                        continue
+                    row = source(url,title,text,published,"cross")
                 except ValueError:
-                    continue
-                if not text:
                     continue
                 seen.add(url)
                 row["topic"] = query

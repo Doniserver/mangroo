@@ -11,10 +11,11 @@ export default function BreakdownPL({data,filter}:{data:Viz['breakdown_pl'];filt
   const current = data.annual?.find(row=>row.issuer===issuer) || annual || data
   const {waterfall,tree} = current
   const industry = tree[0]?.category==='업황 부진 업종'
-  const display = (n:number)=>current.unit==='KRW'?`${(n/10**12).toFixed(2)}조`:n.toLocaleString('ko-KR')
+  const display = (n:number)=>current.unit==='KRW'?`${(n/1e12).toFixed(1)}조원`:n.toLocaleString('ko-KR')
   function drill(i:number) {
     setOpen(i)
-    filter(data.source_index?[data.source_index]:industry?[1]:[])
+    const source = current.source_index || data.source_index
+    filter(source?[source]:industry?[1]:[])
   }
   const baseline = waterfall.reduce((state,r)=>{
     const sum=r.kind==='total'?r.delta:state.sum+r.delta
@@ -29,7 +30,7 @@ export default function BreakdownPL({data,filter}:{data:Viz['breakdown_pl'];filt
         <thead><tr>{(grouped?['구분',...new Set(current.waterfall.map(row=>row.name))]:['구분','이전','현재','차이']).map(x=><th key={x}>{x}</th>)}</tr></thead>
         <tbody>{tree.map((t,i)=><Fragment key={t.category}>
           <tr><td><button aria-expanded={open===i} onClick={()=>drill(i===open?-1:i)}>{i===open?'−':'+'} {t.category}</button></td>
-            {grouped?t.children.map(child=><td key={child.name}>{display(child.amount||0)} <a href={child.note} target="_blank" rel="noreferrer">{child.name}</a></td>):<><td>{t.prev_label}</td><td>{t.curr_label}</td><td>{t.delta_note}</td></>}
+            {grouped?t.children.map(child=><td key={child.name}>{child.amount==null?'자료 없음':display(child.amount)} <a href={child.note} target="_blank" rel="noreferrer">{child.name}</a></td>):<><td>{t.prev_label}</td><td>{t.curr_label}</td><td>{t.delta_note}</td></>}
           </tr>
           {i===open && t.children.map((c,j)=><tr className="detail" key={j}><td>{c.name}</td><td colSpan={3}>{c.status} / {c.note.startsWith('http')?<a href={c.note} target="_blank" rel="noreferrer">{c.name} 공시</a>:c.note}</td></tr>)}
         </Fragment>)}</tbody>
@@ -42,8 +43,8 @@ export default function BreakdownPL({data,filter}:{data:Viz['breakdown_pl'];filt
           yAxis:{type:'value',axisLabel:{color:p.sub,formatter:display},splitLine:{lineStyle:{color:p.rule}}},
           series:metrics.map((metric,index)=>({type:'bar',name:metric,barMaxWidth:28,
             itemStyle:{color:[p.blue,p.green,p.signal][index]},
-            data:years.map(year=>waterfall.find(row=>row.name===year && row.kind===metric)?.delta||0),
-            tooltip:{valueFormatter:(value:number)=>`${value.toLocaleString('ko-KR')} ${current.unit||''}`}}))}}}/>:waterfall.length>0?<Chart label="단계별 증감과 누적 합계" height={310}
+            data:years.map(year=>waterfall.find(row=>row.name===year && row.kind===metric)?.delta??null),
+            tooltip:{valueFormatter:display}}))}}}/>:waterfall.length>0?<Chart label="단계별 증감과 누적 합계" height={310}
         select={i=>drill(data.issuer?Math.ceil(i/2):industry?0:Math.max(0,Math.min(tree.length-1,i-1)))} draw={(p,w)=>({
         grid:{left:36,right:12,top:36,bottom:w<480?82:56},
         xAxis:{type:'category',data:waterfall.map(x=>x.name),axisTick:{show:false},axisLabel:{interval:0,rotate:w<480?35:0,color:p.sub}},

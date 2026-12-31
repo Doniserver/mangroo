@@ -1,36 +1,77 @@
-import * as Tabs from '@radix-ui/react-tabs'
-import type { Analysis } from '../api'
+import { counterEvidence, selectedSource, wikiCards, type Analysis, type Reading } from '../api'
 
 const ROLES = [
-  ['upstream_primary','① 1차 원문 직행'],
-  ['past_prediction_receipt','② 작년 예측 영수증'],
-  ['cross_sector_domino','③ 2차 도미노 파급 산업'],
-  ['steelman_counter','④ 최강 반론'],
+  ['upstream_primary','발표 기관 자료'],
+  ['past_prediction_receipt','과거 전망 대조'],
+  ['cross_sector_domino','다른 업종의 영향'],
+  ['steelman_counter','반대 근거'],
 ] as const
 
+function plain(value:string) {
+  return value
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/^[#>*\s-]+/gm, '')
+    .replace(/[|#*_`~■●▪▶]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function titleOf(value:string) {
+  return plain(value.split('|')[0])
+}
+
+function blurb(why:string, text:string) {
+  const reason = plain(why)
+  if (reason && reason.length<=90) return reason
+  const sentence = plain(text).split(/(?<=다\.)\s|(?<=[.!?])\s/)[0] || ''
+  return sentence
+}
+
+function Byline({item,data}:{item:Reading;data:Analysis}) {
+  const source = data.sources.find(row => row.url===item.url)
+  const date = item.published_at || item.date || source?.published_at || source?.date
+  return <small>{item.sitename || source?.sitename || item.domain || source?.domain || '출처 미표기'} {date ? <time>{date.slice(0,10)}</time> : '발행일 미상'}</small>
+}
+
 export default function BetterAlternatives({data,filter}:{data:Analysis;filter:number[]}) {
-  const rows = data.alternatives ?? []
-  return <section className="related alternatives">
-    <h2>더 나은 대안</h2>
-    <Tabs.Root defaultValue={ROLES[0][0]}>
-      <Tabs.List aria-label="대안 경로">
-        {ROLES.map(([role,label])=><Tabs.Trigger key={role} value={role}>{label}</Tabs.Trigger>)}
-      </Tabs.List>
-      {ROLES.map(([role])=><Tabs.Content key={role} value={role}>
-        {rows.filter(row=>row.role===role).map(row=>{
-          const index=data.sources.findIndex(source=>source.url===row.url)+1
-          return <article key={row.url} hidden={filter.length>0 && !filter.includes(index)}>
-          <a href={row.url} target="_blank" rel="noreferrer">{row.title} ↗</a>
-          <p>{row.why} {row.published_at && <time dateTime={row.published_at}>{row.published_at}</time>}</p>
-          {role==='past_prediction_receipt' && <div className="bridge"><div><b>과거 전망</b><blockquote>{row.text.replace(/^#+\s*/,'')}</blockquote></div><div><b>현재 기사</b><blockquote>{data.article.text.split('\n').find(line=>/\d+(?:억|%|조)/.test(line))}</blockquote></div></div>}
-        </article>})}
-        {!rows.some(row=>row.role===role) && <p>이 경로에서 조건을 통과한 링크가 없습니다.</p>}
-      </Tabs.Content>)}
-    </Tabs.Root>
+  const groups = ROLES.map<{role:string;label:string;rows:Reading[]}>(([role,label])=>({
+    role,label,rows:role==='steelman_counter' ? counterEvidence(data,filter) :
+      (data.alternatives ?? []).filter(row=>row.role===role && row.url && row.title && selectedSource(data,row,filter))
+  })).filter(group=>group.rows.length)
+  const cards = wikiCards(data)
+  if (!groups.length && !cards.length && !data.sector_comparators?.length) return null
+  return <section className="related alternatives" data-alternatives>
+    <h2>관련 자료와 배경 지식</h2>
+    {!!groups.length && <div className="alt-grid story-axes">{groups.map(({role,label,rows},i) => {
+      const [row, ...rest] = rows
+      const source = data.sources.find(item => item.url===row.url)
+      const thumb = row.image || row.thumbnail || row.favicon || source?.image || source?.thumbnail || source?.favicon || ''
+      const description = row.lines?.join(' ') || blurb(row.why || '', row.text || '')
+      return <article key={role}>
+        <h3><small>0{i+1}</small> {label}</h3>
+          <Byline item={row} data={data}/>
+          <a href={row.url} target="_blank" rel="noreferrer">
+            {thumb && <img className="alt-thumb" src={thumb} alt="" referrerPolicy="no-referrer" loading="lazy" decoding="async" onError={event => { event.currentTarget.hidden = true }}/>}
+            {titleOf(row.title)}
+          </a>
+          {description && <p>{description}</p>}
+          {!!rest.length && <details>
+            <summary>같은 갈래 {rest.length}건</summary>
+            {rest.map(item => <div key={item.url}><Byline item={item} data={data}/><a href={item.url} target="_blank" rel="noreferrer">{titleOf(item.title)}</a></div>)}
+          </details>}
+      </article>
+    })}</div>}
+    {!!cards.length && <div className="alt-grid wiki-cards">{cards.map(card => <article key={card.url}>
+      <h3>{card.term}</h3>
+      {card.thumbnail && <img src={card.thumbnail} alt="" referrerPolicy="no-referrer" loading="lazy" decoding="async" onError={event => { event.currentTarget.hidden = true }}/>}
+      <a href={card.url} target="_blank" rel="noreferrer">{card.summary}</a>
+    </article>)}</div>}
     {!!data.sector_comparators?.length && <div>
       <h3>업종 비교 대상</h3>
-      <p>업종 비교 대상이며 기사 전망의 증거가 아닙니다: {data.sector_comparators.map(row=>`${row.sector} ${row.issuer}`).join(', ')}</p>
-      <table><tbody>{data.financial_context?.slice(0,3).map(row=><tr key={row.issuer}><th>{row.issuer}</th>{row.years.map(year=><td key={year.year}><a href={year.url}>{year.year}년 {year.매출액?.toLocaleString('ko-KR')}</a></td>)}</tr>)}</tbody></table>
+      <p>업종 비교 대상이며 기사 전망의 증거가 아닙니다: {data.sector_comparators.map(row => `${row.sector} ${row.issuer}`).join(', ')}</p>
     </div>}
   </section>
 }

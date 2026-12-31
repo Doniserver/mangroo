@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 from datetime import date
-from v2.backend import alternatives, api, backfill, financial, hydrate, research, synthesize, vectors
+from v2.backend import alternatives, api, backfill, financial, hydrate, media, research, synthesize, vectors, viz
 
 
 class TestNews(unittest.TestCase):
@@ -36,6 +36,17 @@ class TestNews(unittest.TestCase):
         self.assertEqual(hydrate.tier("https://opendart.fss.or.kr/"), "T1")
         self.assertEqual(hydrate.tier("https://huggingface.co/"), "T2")
 
+    def test_system_trust_only_for_missing_macos_defaults(self):
+        with patch.object(hydrate.sys, "platform", "darwin"), patch.dict(hydrate.os.environ, {}, clear=True), \
+                patch.object(hydrate.ssl, "get_default_verify_paths", return_value=Mock(cafile=None, capath=None)) as paths, \
+                patch.object(Path, "is_file", return_value=True):
+            self.assertEqual(hydrate._system_roots(), "/etc/ssl/cert.pem")
+            for key in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+                with patch.dict(hydrate.os.environ, {key:"custom"}):
+                    self.assertIsNone(hydrate._system_roots())
+            paths.return_value.cafile = "configured"
+            self.assertIsNone(hydrate._system_roots())
+
     def test_blocked(self):
         with patch("socket.getaddrinfo") as lookup:
             text = self.client.post("/api/v2/analyze/stream", json={"input":"https://n.news.naver.com/a"}).text
@@ -62,8 +73,144 @@ class TestNews(unittest.TestCase):
         self.assertEqual(claim["verdict"], "불확실")
         self.assertFalse(claim["evidence_indices"])
 
+    def test_collection_rejects_unusable_archive_rows(self):
+        item = dict(title="기사",text="수출은 12% 증가했다.",publishedDate="2026-12-01")
+        rows = [dict(item,url="https://example.org/news"),
+                dict(item,url="https://example.org/future",publishedDate="2026-12-31"),
+                dict(item,url="https://example.org/nodate",publishedDate=""),
+                dict(item,url="https://example.org/headline",text="기사"),
+                dict(item,url="https://mirror.example.org/copy")]
+        response = Mock()
+        response.json.return_value = {"results":rows}
+        with patch.dict(hydrate.KEYS,EXA_API_KEY="test"), patch("requests.post",return_value=response):
+            found,gaps = backfill.collect_articles([],date(2026,12,29))
+        self.assertFalse(gaps)
+        self.assertEqual([r["url"] for r in found],["https://example.org/news"])
+
+    def test_local_sources_reach_synthesis_but_not_verdict(self):
+        article = hydrate.source("https://first.org/x","분기 동향","반도체 수출은 12% 증가했다.","2026-12-01")
+        stored = hydrate.source("https://other.org/s","시장 통계","반도체 수출 증가율은 12%다.","2026-11-30","cross")
+        similar = hydrate.source("https://third.org/s","거래 현황","반도체 수출 규모가 12% 늘었다.","2026-11-28")
+        with synthesize.db() as conn:
+            backfill.corpus(conn)
+            backfill.remember(conn,stored,"시장","")
+            backfill.remember(conn,dict(stored,url="https://future.org/x",published_at="2026-12-02"),"시장","")
+            for key,value in (("similar",similar["url"]),("pasted","비공개 입력")):
+                conn.execute("INSERT INTO v2_1 VALUES(?,?,0)",(key,json.dumps(dict(input=value,article=similar))))
+        hits = dict(status="ready",related=[dict(id="similar"),dict(id="pasted")])
+        with patch.object(api,"hydrate",return_value=dict(article,via="test")), \
+                patch.object(api,"related_articles",return_value=hits) as knn, \
+                patch.object(research,"wiki",return_value=[]), patch.object(research,"exa",return_value=[]), \
+                patch.object(research,"dart",return_value=[]),patch.dict(alternatives.JOBS,clear=True), \
+                patch.object(synthesize,"generate",side_effect=RuntimeError("offline")) as model:
+            data = json.loads(list(api.stream("분기 동향"))[-1].split("data: ")[1])
+        knn.assert_called_once()
+        self.assertEqual({r["url"] for r in data["sources"]},{article["url"],stored["url"],similar["url"]})
+        for row in (stored,similar):
+            self.assertIn(row["text"],model.call_args.args[0])
+        claim = data["claims"][0]
+        self.assertEqual(claim["verdict"],"불확실")
+        self.assertFalse(claim["evidence_indices"])
+        self.assertEqual([r["role"] for r in claim["citations"]],["original","comparison"])
+        self.assertFalse(any(r["claim_refs"] for r in data["viz"]["source_audit"]["rows"][1:]))
+        self.assertIn("독립 검증 아님",data["story"]["story_beats"][1]["body"])
+
+    def test_wrong_quote_and_unrelated_brief_never_become_proof(self):
+        article = hydrate.source("https://first.org/x","수출","반도체 수출은 12% 증가했다.")
+        row = hydrate.source("https://other.org/y","경제","연락처 1234. 철강 수요가 12% 증가했다.","","cross")
+        for quote in ("철강 수요가 12% 증가했다.","반도체 수출은 12% 늘었다.",123):
+            claim = synthesize.checked_claim(dict(text=article["text"],verdict="사실",evidence_indices=[2],quotes=[quote]),[article,row])
+            self.assertEqual([c["role"] for c in claim["citations"]],["original"])
+            self.assertEqual(claim["verdict"],"불확실")
+        draft = dict(action_deck=dict(one_paragraph_brief="연락처 1234 [2]"),summary=dict(easy=["연락처 1234 [2]"]))
+        with patch.object(synthesize,"generate",return_value=iter([json.dumps(draft)])):
+            with self.assertRaises(StopIteration) as response:
+                next(synthesize.synthesize([article,row]))
+        data = response.exception.value
+        self.assertNotIn("1234",str(data["summary"]))
+        self.assertNotIn("[2]",data["decision"]["action_deck"]["one_paragraph_brief"])
+        self.assertNotIn("[2]",data["story"]["story_beats"][1]["body"])
+
+    def test_unavailable_samples_use_v2_public_articles(self):
+        saved = json.loads((Path(__file__).parents[2]/"web/public/snapshot_v2.json").read_text())["analyses"]
+        by_url = {s["article"]["url"]: s["article"] for s in saved}
+        with patch.object(hydrate, "_extract", side_effect=OSError):
+            for url in hydrate.SAMPLES:
+                article = hydrate.hydrate(url)
+                self.assertEqual(article, dict(by_url[url], via="저장 발췌"))
+                self.assertNotEqual(article["text"], article["title"])
+            with self.assertRaises(hydrate.Rejected):
+                hydrate.hydrate("https://example.org/nonsample")
+
+    def test_real_article_excerpts_roundtrip_offline(self):
+        samples = json.loads((Path(__file__).parents[2]/"web/public/snapshot_v2.json").read_text())["analyses"]
+        with synthesize.db() as conn:
+            backfill.corpus(conn)
+            for sample in samples:
+                for row in sample["sources"][1:]:
+                    if row["kind"] in ("cross","opposition"):
+                        backfill.remember(conn,dict(row,kind="cross"),"sample","")
+        for sample in samples:
+            article = sample["article"]
+            with self.subTest(domain=article["domain"]),patch.object(synthesize,"generate",side_effect=RuntimeError("offline")):
+                hits = alternatives.history(article,alternatives.excluded(article))
+                sources = research.deduplicate([article,*hits])[0]
+                with self.assertRaises(StopIteration) as response:
+                    next(synthesize.synthesize(sources))
+                data = response.exception.value
+                brief = data["decision"]["action_deck"]["one_paragraph_brief"]
+                self.assertEqual(brief,data["story"]["story_beats"][1]["body"])
+                self.assertNotIn("사업자등록번호",brief)
+                refs = [ref for c in data["claims"] for ref in c["citations"]]
+                self.assertTrue(any(ref["role"]=="comparison" for ref in refs))
+                self.assertFalse(any(c["evidence_indices"] for c in data["claims"]))
+                for ref in refs:
+                    row = sources[ref["source_index"]-1]
+                    self.assertEqual(row["url"],ref["url"])
+                    self.assertEqual(row[ref["field"]][ref["start"]:ref["end"]],ref["quote"])
+                    self.assertIn(ref["quote"],brief)
+
+    def test_cached_current_visuals_without_citations(self):
+        sentence = "반도체 수출이 지난해보다 20% 증가했다."
+        article = hydrate.source("https://example.org/news", "반도체 수출 증가", sentence)
+        data = dict(id="uncited", input=article["url"], article=article, sources=[article],
+                    summary={"easy":[sentence+" [1]"]}, trace=[], counter_perspective=None, wiki_cards=[],
+                    claims=[dict(text=sentence, category="primary", verdict="사실", evidence_indices=[1], nuance=[])],
+                    viz={"source_audit":{}}, viz_version=api.VIZ_VERSION, story_version=api.STORY_VERSION,
+                    decision={"action_deck":{"one_paragraph_brief":"근거 없는 이전 요약"}})
+        with synthesize.db() as conn:
+            conn.execute("INSERT INTO v2_1 VALUES(?,?,?)", ("uncited",json.dumps(data),0))
+        result = api.cached("uncited")
+        claim = result["claims"][0]
+        self.assertEqual(claim.get("citations"), [dict(source_index=1, url=article["url"], field="text",
+                                                       start=0, end=len(sentence), quote=sentence, role="original")])
+        self.assertEqual(claim["verdict"], "불확실")
+        self.assertIn(sentence, result["decision"]["action_deck"]["one_paragraph_brief"])
+        self.assertEqual(api.cached("uncited"), result)
+
+    def test_cached_public_claim_repairs_stale_quotes_and_verdict(self):
+        samples = json.loads((Path(__file__).parents[2]/"web/public/snapshot_v2.json").read_bytes())["analyses"]
+        data = next(d for d in samples if any(len(c["citations"]) > 1 for c in d["claims"]))
+        claim = next(c for c in data["claims"] if len(c["citations"]) > 1)
+        original, other = claim["citations"]
+        data.update(viz_version=api.VIZ_VERSION, story_version=api.STORY_VERSION)
+        for refs in ([], [dict(original,start=original["start"]+1)], [original,dict(other,role="filing")]):
+            with self.subTest(refs=len(refs)):
+                claim.update(citations=refs,verdict="사실",evidence_indices=[other["source_index"]])
+                data["decision"]["action_deck"]["one_paragraph_brief"] = "오래된 공시 판정"
+                with synthesize.db() as conn:
+                    conn.execute("INSERT OR REPLACE INTO v2_1 VALUES(?,?,0)",(data["id"],json.dumps(data)))
+                result = api.cached(data["id"])
+                repaired = next(c for c in result["claims"] if c["text"] == claim["text"])
+                self.assertEqual(repaired["verdict"],"불확실")
+                self.assertEqual(repaired["evidence_indices"],[])
+                self.assertEqual(repaired["citations"][0],original)
+                self.assertFalse(synthesize.missing_citations(result))
+                self.assertNotIn("오래된 공시 판정",result["story"]["story_beats"][1]["body"])
+                self.assertEqual(result["viz"]["source_audit"]["kpi"]["verified_ratio"],0)
+
     def test_sse_cache(self):
-        with patch.object(api, "research", side_effect=lambda a:([a],[])) as search, patch.dict(hydrate.KEYS, GEMINI_API_KEY=None):
+        with patch.object(api, "research", side_effect=lambda a,related:([a],[])) as search, patch.dict(hydrate.KEYS, GEMINI_API_KEY=None):
             for _ in range(2):
                 r = self.client.post("/api/v2/analyze/stream",json={"input":"성능 평가 6위"})
                 self.assertEqual([line[7:] for line in r.text.splitlines() if line.startswith("event:")],
@@ -252,10 +399,13 @@ class TestNews(unittest.TestCase):
     def test_metadata_and_exa_apis(self):
         doc=Mock(text="반도체 수출 "*30,date="2026-12-28",title="반도체",author="작성자",sitename="언론사",tags=["반도체"])
         with patch.object(hydrate,"_get",return_value=("https://example.org/news",b"html")), \
-                patch.object(hydrate.trafilatura,"bare_extraction",return_value=doc) as extract:
+                patch.object(media.trafilatura,"bare_extraction",return_value=doc) as extract:
             article=hydrate._extract("https://example.org/news",10)
         extract.assert_called_once()
         self.assertTrue(extract.call_args.kwargs["include_tables"])
+        self.assertTrue(extract.call_args.kwargs["with_metadata"])
+        self.assertTrue(extract.call_args.kwargs["favor_precision"])
+        self.assertTrue(extract.call_args.kwargs["deduplicate"])
         self.assertEqual(article["author"],"작성자")
         self.assertEqual(article["tags"],["반도체"])
         mocked=Mock()
@@ -296,6 +446,9 @@ class TestNews(unittest.TestCase):
         claim=synthesize.checked_claim(dict(text=text),sources)
         synthesize.distinct_claims([claim],sources)
         self.assertEqual(claim["verdict"],"사실")
+        self.assertEqual(claim["citations"][1]["role"],"filing")
+        self.assertIn(claim["citations"][1]["quote"],report["text"])
+        self.assertIn("공시 수치 일치 [2]",synthesize.claim_line(claim))
         self.assertIn("195,253,209,000,000원",claim["nuance"][0])
         self.assertIn("2025년 3분기",claim["nuance"][1])
         self.assertIn("109,191,462,000,000원 증가",claim["nuance"][1])
@@ -322,7 +475,7 @@ class TestNews(unittest.TestCase):
         self.assertIsNotNone(api.cached("other"))
 
     def test_stream_fragments_and_followup(self):
-        with patch.object(api,"research",side_effect=lambda a:([a],[])), \
+        with patch.object(api,"research",side_effect=lambda a,related:([a],[])), \
                 patch.object(synthesize,"generate",return_value=iter(['{"summary":{"easy":["원','문 [1]"]}}'])) as generate:
             result=self.client.post("/api/v2/analyze/stream",json={"input":"원문"})
         generate.assert_called_once()
@@ -335,6 +488,12 @@ class TestNews(unittest.TestCase):
         self.assertIn("후속 [1]",response.text)
 
     def test_quarterly_balance_and_incremental_filings(self):
+        filing = hydrate.source(financial.FILING+"123","공시","공시","2026-10-01","dart")
+        with synthesize.db() as conn:
+            backfill.corpus(conn)
+            backfill.store_filings(conn,[(filing,"발행사")],[],"")
+            existing,_,_ = backfill.incremental(conn,date(2026,12,29),"")
+        self.assertIn(filing["url"],existing)
         rows=[]
         for quarter,day in ((1,15),(4,20),(7,10),(10,5)):
             for index in range(20):
@@ -396,6 +555,8 @@ class TestNews(unittest.TestCase):
         self.assertEqual([(row["name"],row["kind"],row["delta"]) for row in chart["waterfall"]],
                          [(str(year),metric,year if metric=="매출액" else 1) for metric in ("매출액","영업이익","당기순이익") for year in (2023,2024,2025)])
         self.assertEqual(chart["tree"][0]["children"][0]["amount"],2023)
+        pack = synthesize.decision_pack({}, data["sources"][0], data["sources"], data["financial_context"])
+        self.assertEqual(pack["annual_facts"], [])
 
     def test_currency_rate_and_sentence_boundaries(self):
         amount=hydrate.hydrate("시장은 5,200억달러와 29% 성장을 전망했다.")
@@ -440,7 +601,7 @@ class TestNews(unittest.TestCase):
     def test_decision_pack_distinguishes_projection(self):
         article=hydrate.hydrate("시장은 5,200억달러와 29% 성장 전망을 제시했다.")
         result=synthesize.decision_pack({},article,[article],[])
-        self.assertIn("모델 한도",result["label"])
+        self.assertEqual(result["label"], "")
         self.assertEqual(len(result["pre_mortem"]),3)
         self.assertNotIn("5200",json.dumps(result["annual_facts"]))
 
@@ -450,3 +611,146 @@ class TestNews(unittest.TestCase):
             vectors.knn(conn,"a",[1.,0.]+[0.]*382)
             hits=vectors.knn(conn,"b",[.99,.01]+[0.]*382)
             self.assertEqual(hits[0]["id"],"a")
+
+    def test_media_keeps_real_article_photos_only(self):
+        html = """<html><head>
+        <meta property="og:image" content="https://img4.yna.co.kr/photo/a.jpg">
+        <meta name="twitter:image" content="http://cdn.example/t.jpg">
+        <meta property="og:image" content="https://cdn.example/logo.png">
+        <meta name="author" content="박초롱">
+        </head><body>
+        <aside><figure><img src="https://img.example/side.jpg"><figcaption>옆 기사</figcaption></figure></aside>
+        <figure><a href="https://www.yna.co.kr/view/AKR999"><img src="https://img.example/other.jpg"></a><figcaption>다른 기사</figcaption></figure>
+        <figure><img src="https://img4.yna.co.kr/photo/a_T2.jpg" alt="작은"><figcaption>반도체 팹 [SK하이닉스 제공]</figcaption></figure>
+        <figure><img src="https://img3.yna.co.kr/etc/AKR20261228061100003_chart.jpg" width="800" height="600"><figcaption>대한상의 제공</figcaption></figure>
+        <img src="https://127.0.0.1/x.jpg">
+        <table><caption>업종</caption><tr><th>업종</th><th>전망</th></tr><tr><td>반도체</td><td>원문</td></tr></table>
+        </body></html>"""
+        photos, tables, _ = media.photos_from(html, "https://www.yna.co.kr/view/AKR20261228061100003")
+        self.assertEqual([item["url"] for item in photos], [
+            "https://img4.yna.co.kr/photo/a.jpg",
+            "https://img3.yna.co.kr/etc/AKR20261228061100003_chart.jpg"])
+        self.assertEqual(photos[0]["credit"], "반도체 팹 [SK하이닉스 제공]")
+        self.assertEqual(tables[0]["rows"], [["반도체","원문"]])
+        self.assertEqual(media.safe_https("https://namu.wiki/a.jpg"), "")
+        self.assertEqual(media.safe_https("https://collector.com.tr/a.jpg"), "")
+
+    def test_story_fallback_is_grounded(self):
+        text = "내년 반도체 수출 6천700억달러 전망\n철강과 석유화학은 4년 연속 흐림으로 전망됐다.\n배터리와 조선, 바이오, 디스플레이는 예보됐다.\n내년 수출은 29% 증가한 6천700억달러로 전망됐다.\n자동차 수출은 2.1% 줄어든다."
+        article = hydrate.source("https://www.yna.co.kr/view/AKR20261228061100003","내년 산업 기상도", text, "2026-12-28")
+        story = synthesize.story_pack(None, article, [article], {})
+        self.assertEqual(story["visual_type"], "sector_matrix")
+        self.assertEqual([beat["step"] for beat in story["story_beats"]], ["01","02","03"])
+        self.assertEqual([beat["title"] for beat in story["story_beats"]], ["한눈에 보는 판세","근거·숫자 검증","6~12개월 연혁과 파급"])
+        self.assertEqual([hero["label"] for hero in story["hero_numbers"]], ["내년 수출 전망", "예상 증가율", "예상 감소율"])
+        self.assertEqual(len({hero["delta_note"] for hero in story["hero_numbers"]}), 3)
+        notes = [row["note"] for row in story["adaptive_data"]["sectors"]]
+        self.assertGreater(len(notes), 1)
+        self.assertEqual(len(notes), len(set(notes)))
+        for hero in story["hero_numbers"]:
+            self.assertIn(hero["value"], text)
+            self.assertLessEqual(len(hero["delta_note"]), 48)
+        upgraded = synthesize.upgrade_snapshot(dict(sources=[article], claims=[], summary={"easy":[]}, trace=[],
+                                                    counter_perspective=None, wiki_cards=[{"term":"맑음","summary":"날씨","url":"https://ko.wikipedia.org/wiki/x","questions":[]}]))
+        self.assertEqual(upgraded["story_version"], 1)
+        self.assertEqual(upgraded["story_blueprint"], upgraded["story"])
+        packed = synthesize.attach_story(dict(upgraded, decision={"what_if":{"assumption":"기사 금액","base":"1달러","down":"0달러","up":"2달러"}}))
+        self.assertEqual(packed["story"]["what_if"]["base"], "1달러")
+        self.assertEqual(packed["story_blueprint"], packed["story"])
+        self.assertEqual(upgraded["wiki_cards"], [])
+        self.assertNotIn("VERIFIED", json.dumps(upgraded["story"]))
+        grok = "\n".join([
+            "이에 따르면 그록 4.8은 56.8점을 기록했다. 기존 '그록 4.7'의 34.4점에서 무려 22.4점 상승한 것으로, 전체 순위 26위에서 6위로 올라서는 성능이다.",
+            "그록 사용 비중은 지난 8월 39%에서 11월 19%로 떨어졌다.",
+            "커서 이용 비중은 지난 4월 13.8%에서 11월 8.4%로 하락했으며, 같은 기간 '클로드 코드'는 15.1%에서 38%로 상승했다.",
+        ])
+        grok_article = hydrate.source("https://www.aitimes.com/news/articleView.html?idxno=218906", "그록 4.8", grok, "2026-12-27")
+        self.assertEqual(synthesize.story_visual(grok), "delta_diff")
+        pairs = {(row["before"], row["after"]) for row in synthesize.delta_rows(grok)}
+        self.assertIn(("34.4점", "56.8점"), pairs)
+        self.assertIn(("26위", "6위"), pairs)
+        self.assertIn(("39%", "19%"), pairs)
+        for row in synthesize.delta_rows(grok):
+            self.assertIn(row["label"], grok)
+            self.assertIn(row["before"], grok)
+            self.assertIn(row["after"], grok)
+        blank = synthesize.fallback_story(grok_article, [grok_article])
+        blank["adaptive_data"] = dict(blank["adaptive_data"], rows=[])
+        filled = synthesize.finish_story({"article": grok_article, "sources": [grok_article]}, blank)
+        self.assertTrue(filled["adaptive_data"]["rows"])
+        self.assertIn(("26위", "6위"), {(row["before"], row["after"]) for row in filled["adaptive_data"]["rows"]})
+        self.assertNotEqual(synthesize.claim_key({"category":"forecast","text":"수출 6% 전망"}),
+                            synthesize.claim_key({"category":"benchmark","text":"성능 6%"}))
+
+    def test_swimlane_uses_dated_industry_history(self):
+        article = hydrate.source("https://www.yna.co.kr/view/AKR1", "산업", "반도체 수출", "2026-12-28")
+        wiki = hydrate.source("https://ko.wikipedia.org/wiki/반도체", "반도체", "위키 수정", "2026-03-02", kind="wiki")
+        with synthesize.db() as conn:
+            backfill.corpus(conn)
+            conn.execute("INSERT INTO historical_corpus VALUES(?,?,?,?,?,?,?,?)",
+                         ("https://example.org/old", "반도체 수출 전망", "반도체 산업", "2026-03-01", "example.org", "cross", "산업", "2026-03-02"))
+        lane = viz.swimlane([article, wiki], today=date(2026, 12, 29))
+        self.assertTrue(any(event["url"]=="https://example.org/old" for event in lane["events"]))
+        self.assertTrue(any(event["url"]=="https://example.org/old" for event in lane["business"]))
+        self.assertTrue(all(event["lane"]!="배경·위키" for event in lane["business"]))
+        self.assertFalse(any("wikipedia.org" in event["url"] for event in lane["business"]))
+
+    def test_dart_windows_hn_topics_and_prediction_span(self):
+        self.assertEqual(backfill.TOPICS, ("AI","semiconductors"))
+        self.assertEqual((alternatives.PAST_MIN_DAYS, alternatives.PAST_MAX_DAYS), (183, 548))
+        calls=[]
+        def fake(endpoint, _end, **params):
+            if endpoint=="list":
+                calls.append((params["bgn_de"], params["end_de"]))
+            return []
+        with patch.object(backfill,"dart_request", fake):
+            backfill.collect_filings({"삼성전자":"00126380"}, date(2026,7,3), date(2026,12,29), set())
+        self.assertEqual(sorted(set(calls)), [("20260703","20260930"),("20261001","20261229")])
+        response=Mock(status_code=200)
+        response.json.return_value={"hits":[]}
+        response.raise_for_status.return_value=None
+        with patch.object(backfill.requests,"get", return_value=response) as get:
+            backfill.collect_stories(date(2026,7,3))
+        self.assertEqual([call.kwargs["params"]["query"] for call in get.call_args_list], ["AI","semiconductors"])
+        self.assertIn("points>80", get.call_args_list[0].kwargs["params"]["numericFilters"])
+
+    def test_images_and_parallel_exa(self):
+        mocked=Mock()
+        mocked.json.return_value={"results":[{"title":"보도","url":"https://other.org/x","text":"본문",
+                                              "image":"https://cdn.example/a.jpg","favicon":"http://cdn.example/f.ico"}]}
+        article=hydrate.hydrate("반도체 전기 소자")
+        with patch.dict(hydrate.KEYS, EXA_API_KEY="test"), patch("requests.post", return_value=mocked):
+            rows=research.exa(article)
+        self.assertEqual(rows[0]["image"], "https://cdn.example/a.jpg")
+        self.assertNotIn("favicon", rows[0])
+        payload={"type":"standard","extract":"전기 전도성이 있는 소자","timestamp":"2026-01-01",
+                 "content_urls":{"desktop":{"page":"https://ko.wikipedia.org/wiki/%EB%B0%98%EB%8F%84%EC%B2%B4"}},
+                 "thumbnail":{"source":"https://upload.wikimedia.org/wikipedia/commons/a.jpg"}}
+        response=Mock(status_code=200)
+        response.json.return_value=payload
+        with patch("requests.get", return_value=response):
+            wiki=research.wiki(dict(article, title="반도체", text="반도체 전기 소자 "*4), 10**12)
+        self.assertEqual(wiki[0]["thumbnail"], payload["thumbnail"]["source"])
+        with patch.object(research,"exa", return_value=[]) as exa, patch.object(research,"wiki", return_value=[]), \
+                patch.object(research,"dart", return_value=[]), \
+                patch.dict(alternatives.JOBS, {name:(lambda *_args: []) for name in alternatives.JOBS}):
+            _rows, trace = research.research(article)
+        self.assertEqual(exa.call_count, 2)
+        self.assertTrue(any(line.startswith("Exa 검색") for line in trace))
+
+    def test_isolated_storm_pythonpath(self):
+        home=Path(tempfile.mkdtemp())
+        (home/"storm110"/"knowledge_storm").mkdir(parents=True)
+        def fake(args, **kwargs):
+            self.assertEqual(kwargs["env"]["PYTHONPATH"], str(home/"storm110"))
+            Path(args[-1], "report.json").write_text('{"mode":"storm"}', encoding="utf-8")
+            return Mock()
+        with patch.object(synthesize,"RUNTIME", home), patch.object(synthesize.subprocess,"run", side_effect=fake):
+            self.assertEqual(synthesize.bounded_storm("주제", [])["mode"], "storm")
+        empty=Path(tempfile.mkdtemp())
+        def bare(args, **kwargs):
+            self.assertNotIn("env", kwargs)
+            Path(args[-1], "report.json").write_text('{"mode":"storm"}', encoding="utf-8")
+            return Mock()
+        with patch.object(synthesize,"RUNTIME", empty), patch.object(synthesize.subprocess,"run", side_effect=bare):
+            synthesize.bounded_storm("주제", [])

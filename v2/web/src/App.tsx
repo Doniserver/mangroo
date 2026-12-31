@@ -1,20 +1,32 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast, Toaster } from 'sonner'
-import { analyze, snapshot, TIMEOUT, type Analysis, type Progress, type Recent } from './api'
+import { analyze, samples, snapshot, sourceItem, TIMEOUT, type Analysis, type Progress, type Recent, type PressItem } from './api'
 import SearchHeader from './components/SearchHeader'
 import SourcesStrip from './components/SourcesStrip'
-import CitationReader, { ArticleHeader } from './components/CitationReader'
-import GlobalWarningBanner from './components/viz/GlobalWarningBanner'
-import VizStage from './components/viz/VizStage'
-import SourceAuditBoard from './components/viz/SourceAuditBoard'
-import FactTimelinePanel from './components/FactTimelinePanel'
+import CitationReader from './components/CitationReader'
+import VisualHero from './components/VisualHero'
 import WikiRabbitHole from './components/WikiRabbitHole'
-import StormDialog from './components/StormDialog'
-import FollowupThread from './components/FollowupThread'
 import BetterAlternatives from './components/BetterAlternatives'
-import ActionAndPreMortem from './components/ActionAndPreMortem'
+import FollowupThread from './components/FollowupThread'
+import { Archive, LibraryPage, SaveArticle, useLibrary, type Saved } from './components/Library'
+import { ReadingGuide, Assistant } from './components/ReadingGuide'
+import { PressDesk, FrontPage, RelatedPress } from './components/PressDesk'
+import type { JournalSeed } from './components/PressJournal'
+
+const Journal = lazy(()=>import('./components/PressJournal'))
+const FocusEdition = lazy(()=>import('./components/FocusEdition'))
+
+const ScrollyStory = lazy(() => import('./components/ScrollyStory'))
+const SourceAuditBoard = lazy(() => import('./components/viz/SourceAuditBoard'))
+const StormDialog = lazy(() => import('./components/StormDialog'))
+const pages = [['front','첫 면'],['home','분석'],['press','비교'],['folders','보관함']] as const
+type Page = typeof pages[number][0] | 'news' | 'journal' | 'assistant'
 
 export default function App() {
+  const desk = useLibrary()
+  const [page,setPage] = useState<Page>('front')
+  const [seed,setSeed] = useState<JournalSeed>()
+  const [comparison,setComparison] = useState<{query:string;items:PressItem[];semantic?:boolean}>({query:'',items:[]})
   const [progress,setProgress] = useState<Progress>({})
   const [result,setResult] = useState<Analysis>()
   const [history,setHistory] = useState<Recent[]>([])
@@ -24,17 +36,64 @@ export default function App() {
   const [filter,filterSources] = useState<number[]>([])
   const active = useRef<AbortController | null>(null)
   const last = useRef<{data:Analysis;path:Recent[];offline:boolean}|null>(null)
+  const [params] = useState(()=>new URLSearchParams(location.search))
+  const openInitial = useEffectEvent(openSaved)
+  useEffect(() => {
+    const key = params.get('sample') || params.get('read')
+    if (key && /^[a-f0-9]{64}$/.test(key)) void openInitial({id:key,sample:!!params.get('sample')})
+  },[params])
   useEffect(() => {
     const abort = new AbortController()
     fetch('/api/v2/history',{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(TIMEOUT.network)])})
       .then(r => r.json()).then(rows => {
-        if (!abort.signal.aborted && Array.isArray(rows) && !active.current) setHistory(rows)
+        if (!abort.signal.aborted && Array.isArray(rows)) {
+          setHistory(old => [...old,...rows.filter(row => !old.some(item => item.id===row.id))].slice(0,30))
+        }
       }).catch(() => {})
-    return () => abort.abort()
-  },[])
+    return () => { abort.abort(); active.current?.abort() }
+  }, [])
 
-  async function search(input:string, path:Recent[] = []) {
+  function restore() {
     active.current?.abort()
+    active.current = null
+    const prior = last.current
+    setResult(prior?.data)
+    setProgress(prior ? {...prior.data, offline:prior.offline} : {})
+    setTrail(prior?.path ?? [])
+  }
+
+  function navigate(next:Page) {
+    if (active.current) restore()
+    if (next==='journal') setSeed(undefined)
+    if (next==='home' && !last.current) return void search(samples[0][1],[],true)
+    if ((next==='news' || next==='folders') && !desk.busy) void desk.load()
+    setPage(next)
+    window.scrollTo(0,0)
+  }
+
+  function compare(query:string,items:PressItem[]=[],semantic=false) {
+    setComparison({query:query.slice(0,180),items,semantic})
+    navigate('press')
+  }
+
+  function record(entry:JournalSeed) {
+    navigate('journal')
+    setSeed(entry)
+  }
+
+  function read(input:string) {
+    if (result?.article.url===input) return setPage('home')
+    void search(input,[],samples.some(([,url])=>url===input))
+  }
+
+  async function openSaved(item:Pick<Saved,'id'|'sample'>) {
+    await search(item.id,[],item.sample,true)
+  }
+
+  async function search(input:string, path:Recent[] = [], saved = false, byId = false, target:Page='home', section?:'#story') {
+    active.current?.abort()
+    setPage(input?'home':'front')
+    if (location.search || location.hash) window.history.replaceState(null,'',location.pathname)
     highlight([])
     filterSources([])
     setError('')
@@ -42,76 +101,106 @@ export default function App() {
     setTrail(path)
     window.scrollTo(0,0)
     if (!input) {
-      last.current=null
+      active.current = null
+      last.current = null
       return setProgress({})
     }
     const controller = new AbortController()
     active.current = controller
     const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(TIMEOUT.analysis)])
-    setProgress({input,stage:'원문 읽기'})
+    setProgress({input:byId?'저장한 기사':input,stage:saved || byId ? '저장본 열기' : '원문 읽기'})
     try {
-      let data:Analysis
-      let offline = false
-      try {
-        data = await analyze(input, signal, part => {
-          if (!signal.aborted) setProgress(prev => ({...prev,...part,token:(prev.token||'')+(part.token||'')}))
-        })
-      } catch (e) {
-        if (controller.signal.aborted || e instanceof RangeError) throw e
-        const found = (await snapshot()).analyses.find(a => a.input === input || a.article.url === input)
-        if (!found) throw Error()
-        data = found
-        offline = true
+      let data:Analysis | undefined
+      if (byId && !saved) {
+        const response = await fetch(`/api/v2/library/read/${input}`,{signal:AbortSignal.any([signal,AbortSignal.timeout(TIMEOUT.network)])})
+        if (!response.ok) throw new RangeError('이 기기에서 해당 분석을 찾지 못했습니다.')
+        data = await response.json()
+      } else if (!saved) {
+        try {
+          data = await analyze(input, signal, part => {
+            if (!signal.aborted) setProgress(prev => ({...prev,...part,token:(prev.token||'')+(part.token||'')}))
+          })
+        } catch (reason) {
+          if (controller.signal.aborted || reason instanceof RangeError) throw reason
+        }
       }
+      const offline = !data
+      data ??= (await snapshot(controller.signal)).analyses.find(item => byId ? item.id===input : item.input===input || item.article.url===input)
+      if (!data) throw Error()
       if (controller.signal.aborted) return
-      last.current={data,path,offline}
+      last.current = {data,path,offline}
+      if (section==='#story') window.history.replaceState(null,'',section)
+      setPage(target)
       setResult(data)
       setProgress({...data,offline})
-      setHistory(old => [{id:data.id,title:data.article.title,input},...old.filter(a=>a.input!==input)].slice(0,30))
-    } catch (e) {
+      const recent = {id:data.id,title:data.article.title,input:data.input}
+      setHistory(old => [recent,...old.filter(item => item.id!==recent.id)].slice(0,30))
+    } catch (reason) {
       if (controller.signal.aborted) return
-      if(last.current) {
-        setResult(last.current.data)
-        setProgress({...last.current.data,offline:last.current.offline})
-        setTrail(last.current.path)
-      } else setProgress({})
-      const reason = e instanceof RangeError ? e.message : '서버와 연결되지 않고 일치하는 저장본도 없습니다. 잠시 후 다시 시도해 주세요.'
-      setError(reason)
-      toast.error(reason)
+      restore()
+      setPage(page)
+      const message = reason instanceof RangeError ? reason.message : saved ? '예시 저장본을 열 수 없습니다.' : '서버와 연결되지 않고 일치하는 저장본도 없습니다. 잠시 후 다시 시도해 주세요.'
+      setError(message)
+      toast.error(message)
+    } finally {
+      if (active.current===controller) active.current = null
     }
   }
 
+  const analysis=result && {id:result.id,sample:!!progress.offline}
+  const article=result && {...sourceItem(result.article),analysis}
   return <>
-    <SearchHeader input={progress.input} search={search} history={history} error={error}/>
-    {progress.input && <main className="page">
-      {result && <ArticleHeader data={result}/>}
-      <SourcesStrip progress={progress}/>
-      {result ? <>
-      {result.degraded && <p role="status">{result.degraded}</p>}
-      <GlobalWarningBanner data={result}/>
-      {result.viz && <VizStage filter={filterSources} viz={result.viz} sources={result.sources} explore={q=>search(q,[...trail,{input:result.input,id:result.id,title:result.article.title}])}/>}
-      {filter.length>0 && <div className="chart-links"><a href="#audit">선택한 출처 {filter.length}건 점검 ↓</a><button onClick={()=>filterSources([])}>선택 해제</button></div>}
-      <div className="columns">
-        <div>
-          <CitationReader data={result}/>
-          <FactTimelinePanel data={result} selected={selected} filter={filter}/>
-          <StormDialog data={result} offline={!!progress.offline}/>
-          <FollowupThread key={result.id} data={result} offline={!!progress.offline}/>
+    <SearchHeader input={page==='home'?progress.input:undefined} search={search} openSample={input=>search(input,[],true)} history={history} error={error}
+      home={page==='front'||(page==='home'&&!progress.input)} archive={<Archive desk={desk}/>} front={<FrontPage onCompare={compare} onRead={url=>search(url,[],true,false,'home','#story')} onJournal={record}/>}
+      storm={<Suspense fallback={null}><StormDialog key={result?.id} data={result} offline={!result||!!progress.offline}/></Suspense>}>
+      <div className="editions">
+        {pages.map(([key,label])=><button key={key} aria-current={page===key?'page':undefined} onClick={()=>navigate(key)}>{label}</button>)}
+      </div>
+    </SearchHeader>
+    {['folders','journal','news','assistant'].includes(page) && <nav className="library-links" aria-label="보관함 도구">
+      {([['folders','폴더'],['journal','저널'],['news','뒷소식'],['assistant','AI 도우미']] as const).map(([key,label])=>
+        <button key={key} aria-current={page===key?'page':undefined} onClick={()=>navigate(key)}>{label}</button>)}
+    </nav>}
+    {page==='press' && <PressDesk selection={comparison} select={setComparison} onJournal={record} onRead={read}/>}
+    {page==='journal' && <Suspense fallback={<p role="status">저널을 여는 중입니다.</p>}><Journal seed={seed} onRead={source=>source.analysis?openSaved(source.analysis):read(source.url)} onCompare={entry=>{
+      const sources=entry.related?[entry,entry.related]:[entry]
+      compare(entry.title,sources.map(({title,url,publisher,date,quote,analysis})=>({title,url,publisher,date,excerpt:quote,analysis})),true)
+    }}/></Suspense>}
+    {(page==='news'||page==='folders') && <LibraryPage desk={desk} news={page==='news'} read={openSaved} home={()=>navigate('home')} analyze={search}/>}
+    {page==='assistant' && <Assistant result={result} offline={!!progress.offline} folders={desk.library?.folders || []}
+      read={item=>search(item.id,[],item.sample,true,'assistant')} example={url=>search(url,[],true,false,'assistant')} home={()=>navigate('home')}/>}
+    {page==='home' && progress.input && <main className="page">
+      {result && article ? <Suspense fallback={<p role="status">화면을 준비하고 있습니다.</p>}>
+        <FocusEdition key={result.id} data={result} onCompare={query=>compare(query,[{...article,excerpt:query}],true)}
+          onJournal={quote=>record({...article,quote})} actions={<SaveArticle desk={desk} data={result} sample={!!progress.offline}/>}>
+        <VisualHero data={result}/>
+        <ReadingGuide data={result} filter={filter} charts={
+          <ScrollyStory data={result} filter={filterSources} picked={filter} selected={selected} explore={query => search(query,[...trail,{input:result.input,id:result.id,title:result.article.title}])}/>
+        } reading={<>
+          {filter.length>0 && <div className="chart-links"><a href="#audit">선택한 출처 {filter.length}건 점검</a><button onClick={() => filterSources([])}>선택 해제</button></div>}
           <BetterAlternatives data={result} filter={filter}/>
-          <ActionAndPreMortem data={result}/>
-        </div>
-        <div>
-          {result.viz && <SourceAuditBoard audit={result.viz.source_audit} highlight={highlight} filter={filter} clear={()=>filterSources([])}/>}
-          <WikiRabbitHole data={result} trail={trail} search={search}/>
-        </div>
-      </div></> : <div className="columns waiting" aria-busy="true">
+          <div className="columns">
+            <div>
+              <WikiRabbitHole data={result} trail={trail} search={search}/>
+              <CitationReader data={result}/>
+            </div>
+            <div>
+              <RelatedPress article={article} sources={result.sources} onCompare={compare}/>
+              <div id="questions"><FollowupThread key={result.id} data={result} offline={!!progress.offline}/></div>
+            </div>
+          </div>
+          <SourcesStrip progress={progress}/>
+          {result.viz && <SourceAuditBoard audit={result.viz.source_audit} highlight={highlight} filter={filter} clear={() => filterSources([])}/>}
+        </>}/>
+        </FocusEdition>
+      </Suspense> : <><SourcesStrip progress={progress}/><div className="columns waiting" aria-busy="true">
         <div><h1>{progress.article?.title || progress.input.slice(0,100)}</h1>
           {progress.summary?.easy.map(item => <p key={item}>{item}</p>)}
           {!progress.summary && progress.token && <p className="tokens">{progress.token}</p>}
-          <button onClick={()=>search('')}>분석 중지</button>
+          <button onClick={restore}>분석 중지</button>
           <i/><i/><i/></div><div><h2>주장과 근거를 살펴보고 있습니다</h2><i/><i/><i/></div>
-      </div>}
+      </div></>}
     </main>}
-    <Toaster position="bottom-center" richColors/>
+    <Toaster position="bottom-center" richColors duration={TIMEOUT.undo}/>
   </>
 }

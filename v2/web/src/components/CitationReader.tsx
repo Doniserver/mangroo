@@ -1,10 +1,33 @@
 import * as Hover from '@radix-ui/react-hover-card'
 import * as Tabs from '@radix-ui/react-tabs'
 import { ArrowUpRight, Download } from 'lucide-react'
-import type { Analysis, Source } from '../api'
+import { matchesSource, type Analysis, type Source } from '../api'
+export { matchesSource }
+
+export const citationLabel = {original:'기사 원문',comparison:'비교 보도 · 독립 검증 아님',filing:'공시 수치 일치'}
+
+export function articleMarkdown(d:Analysis) {
+  const sections = modes.map(([mode,title])=>`## ${title}\n\n- ${d.summary[mode].join('\n- ')}`)
+  const claims = d.claims.map((c,index)=>{
+    const refs = (c.citations || []).filter(ref=>matchesSource(ref,d.sources))
+    const original = refs.some(ref=>ref.role==='original' && ref.quote===c.text)
+    const verified = original && refs.some(ref=>ref.role==='filing' && c.evidence_indices.includes(ref.source_index))
+    const quotes = original ? refs.map(ref=>
+      `> ${citationLabel[ref.role]} [${ref.source_index}] · ${ref.field==='title'?'제목':'본문'} ${ref.start+1}–${ref.end}자\n> “${ref.quote.replaceAll('\n','\n> ')}”`) : []
+    return [`### 주장 ${index+1} · ${verified?c.verdict:'불확실'}`,`${c.text}${original?' [1]':' · 원문 인용 미확인'}`,...quotes,
+      ...(original && (verified || !c.evidence_indices.length) ? [c.nuance.join(' ')] : [])].join('\n\n')
+  })
+  const brief = d.decision?.action_deck.one_paragraph_brief
+  const audit = d.viz?.source_audit
+  const board = audit ? ['## 출처 점검',
+    `검토 자료 ${audit.kpi.total}건, 중복·전재로 제외한 자료 ${audit.kpi.deduped}건, 남은 자료 ${audit.rows.length}건. 비교 보도는 독립 검증이 아닙니다.`,
+    ...audit.rows.map((row,i)=>`- [${i+1}] ${row.status} / ${row.tier} / ${row.media} / ${row.date}`)] : []
+  return [...sections,...(brief?['## 브리프',brief]:[]),'## 주장 검토',...claims,...board,'## 연표',
+    ...d.timeline.map(e=>`${e.date} ${e.title} ${e.url}`)].join('\n\n')
+}
 
 export function download(title:string, body:string, sources:Source[]) {
-  const notes = sources.map((s,i)=>`[${i+1}] ${s.title} ${s.url}`).join('\n\n')
+  const notes = sources.map((s,i)=>`[${i+1}] ${s.title} ${s.published_at?.slice(0,10) || ''} ${s.url}`).join('\n\n')
   const anchor = document.createElement('a')
   anchor.href = URL.createObjectURL(new Blob([`# ${title}\n\n${body}\n\n## 출처\n\n${notes}`],{type:'text/markdown;charset=utf-8'}))
   anchor.download = title.replace(/[^\w가-힣 -]/g,'').slice(0,60)+'.md'
@@ -70,9 +93,7 @@ export default function CitationReader({data:d}:{data:Analysis}) {
   const a = d.article
   const excerpts = a.text.split(/\n+|(?<=[.!?])\s+/).filter(s=>s.trim() && s!==a.title)
   function save() {
-    const sections = modes.map(([mode,title])=>`## ${title}\n\n- ${d.summary[mode].join('\n- ')}`)
-    const claims = d.claims.map(c=>`**${c.verdict}** ${c.text} ${c.evidence_indices.map(i=>`[${i}]`).join('')}\n\n${c.nuance.join(' ')}`)
-    download(a.title, [...sections,'## 주장 검토 (AI 초안)',...claims,'## 연표',...d.timeline.map(e=>`${e.date} ${e.title} ${e.url}`)].join('\n\n'),d.sources)
+    download(a.title,articleMarkdown(d),d.sources)
   }
   return <article>
     <section className="excerpts">
@@ -82,8 +103,7 @@ export default function CitationReader({data:d}:{data:Analysis}) {
       <div className="terms">{d.sources.filter(r=>r.kind==='wiki').map(s=><Cite key={s.url} s={s} label={s.title} entity/>)}</div>
     </section>
     <div className="trace">
-      <details><summary>조사 과정과 전체 출처</summary>
-        <ol>{d.trace.map(t=><li key={t}>{t}</li>)}</ol>
+      <details><summary>전체 출처</summary>
         {d.sources.map((s,i)=><p key={s.url}><Cite s={s} label={`[${i+1}]`}/> {s.title}</p>)}
       </details>
       <button onClick={save}><Download/> .md 저장</button>

@@ -1,11 +1,12 @@
 import re
+import sqlite3
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 
 from .research import ALIASES, STOP, nouns
 from .financial import profit_loss
 
-VIZ_VERSION = 4
+VIZ_VERSION = 6
 LANES = ["공시·공식", "주요 보도", "배경·위키", "반대·쟁점"]
 CAUSES = ["원화 강세","특허 만료","공급 과잉","설비 투자",*"설비투자 수요 관세 수출 가격 벤치마크 성능 점유율 물가 금융안정 성장 가계부채 경쟁 예산 투자 규제 금리 지원 인상 인하 공급망".split()]
 SECTORS = "반도체 철강 석유화학 배터리 자동차 섬유패션 조선 바이오 디스플레이 건설 기계 그록 코딩 인공지능 기준금리 대출 외환시장 원화".split()
@@ -21,16 +22,72 @@ def day(row):
         return ""
 
 
-def swimlane(sources):
+HISTORY_TERMS = ("반도체","철강","석유화학","배터리","자동차","섬유","조선","바이오","디스플레이","금리","환율","기준금리")
+
+
+def in_business_window(value, today):
+    try:
+        found = date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return False
+    return today - timedelta(days=365) <= found <= today - timedelta(days=183)
+
+
+def business_history(sources, today=None):
+    today = today or date.today()
+    article = next((row for row in sources if row.get("kind")=="article"), sources[0] if sources else {})
+    text = f"{article.get('title') or ''} {article.get('text') or ''}"
+    terms = [term for term in HISTORY_TERMS if term in text]
+    if not terms:
+        return []
+    from .synthesize import RUNTIME
+    path = RUNTIME / "v2.sqlite3"
+    if not path.exists():
+        return []
+    query = " OR ".join(f'"{term}"' for term in terms)
+    start, end = (today - timedelta(days=365)).isoformat(), (today - timedelta(days=183)).isoformat()
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return []
+    try:
+        likes = " OR ".join("c.title LIKE ?" for _ in terms)
+        rows = conn.execute(f"""SELECT c.url,c.title,c.published_at,c.channel FROM historical_corpus c
+            JOIN historical_corpus_fts f ON f.rowid=c.rowid
+            WHERE historical_corpus_fts MATCH ? AND c.published_at>=? AND c.published_at<=?
+            AND c.channel IN ('cross','dart') AND ({likes})
+            ORDER BY c.published_at LIMIT 8""", (query, start, end, *[f"%{term}%" for term in terms])).fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        conn.close()
+    known = {row.get("url") for row in sources}
+    events = []
+    for url, title, published, channel in rows:
+        if not str(url).startswith("https://") or url in known or not any(term in (title or "") for term in terms):
+            continue
+        events.append(dict(date=str(published)[:10], lane=LANES[0] if channel=="dart" else LANES[1],
+                           title=title, url=url, tier="T1" if channel=="dart" else "T3", weight=1))
+    return events
+
+
+def swimlane(sources, today=None):
+    today = today or date.today()
     events = []
     for r in sources:
         if not day(r):
             continue
         lane = {"wiki":2, "opposition":3, "dart":0}.get(r["kind"], 0 if r["tier"]=="T1" else 1)
         events.append(dict(date=day(r), lane=LANES[lane], title=r["title"], url=r["url"], tier=r["tier"], weight=1))
+    known = {event["url"] for event in events}
+    for extra in business_history(sources, today):
+        if extra["url"] not in known:
+            events.append(extra)
+            known.add(extra["url"])
     events.sort(key=lambda x:x["date"])
+    business = [event for event in events if event["lane"] != "배경·위키" and in_business_window(event["date"], today)]
     counts = Counter(e["date"] for e in events)
-    return dict(lanes=LANES, events=events, trend=[dict(date=d,count=n) for d,n in counts.items()])
+    return dict(lanes=LANES, events=events, business=business, trend=[dict(date=d,count=n) for d,n in counts.items()])
 
 
 def bands(parts):
@@ -42,16 +99,15 @@ def audit(sources, claims, removed):
     external = set()
     for i,r in enumerate(sources,1):
         author = r.get("author","")
-        if i>1 and r["kind"]!="wiki" and r["domain"]!=sources[0]["domain"]:
+        candidate = r.get("highlights_only") or r.get("role")=="historical_context"
+        other_outlet = not candidate and i>1 and r["kind"]!="wiki" and r["domain"]!=sources[0]["domain"]
+        if other_outlet:
             external.add(r["domain"])
-        refs = []
-        for j,c in enumerate(claims,1):
-            numbers = re.findall(r"\d+(?:[,.천조]\d+)*(?:억달러|달러|억원|개월|시간|[년월일개대%위점배])",c["text"])
-            same_topic = any(n in r["text"] and n in c["text"] for n in SECTORS)
-            if i==1 or i in c["evidence_indices"] or (same_topic and any(n in r["text"] for n in numbers)):
-                refs.append(j)
+        refs = [j for j,c in enumerate(claims,1) if i==1 or i in c["evidence_indices"]]
         status = {"article":"원문","cross":"비교","opposition":"쟁점","wiki":"배경","dart":"공시"}[r["kind"]]
-        rows.append(dict(reporter_or_org=author or r.get("issuer") or r["domain"], byline_type="작성자" if author else "기관" if r.get("issuer") else "매체",
+        if candidate:
+            status = "비교 후보"
+        rows.append(dict(other_outlet=other_outlet, reporter_or_org=author or r.get("issuer") or r["domain"], byline_type="작성자" if author else "기관" if r.get("issuer") else "매체",
                          media=r.get("sitename") or r["domain"],tier=r["tier"],date=day(r),title=r["title"],url=r["url"],status=status,claim_refs=refs))
     checked = sum(c["verdict"] in ("사실","대체로 사실","반박됨") and bool(c["evidence_indices"]) for c in claims)
     kpi = dict(total=len(sources)+len(removed), independent=len(external), deduped=len(removed),

@@ -9,7 +9,7 @@ import requests
 from .hydrate import BANNED, KEYS, belongs, domain, source, validate
 from .financial import disclosures
 
-POOL = ThreadPoolExecutor(5)
+POOL = ThreadPoolExecutor(8)
 MIRRORS = ("collector.com.tr",)
 
 
@@ -104,6 +104,16 @@ def related(term, extract, context):
     return any(w.casefold() in extract.casefold() for w in domain_words if len(w) >= 2)
 
 
+def wiki_summary(text):
+    ends = re.finditer(r"""[.!?。！？]["'”’」』)]*(?=\s|$)""", text)
+    end = 0
+    for count, match in enumerate(ends, 1):
+        end = match.end()
+        if count == 3:
+            break
+    return text[:end].strip()
+
+
 def wiki(article, end):
     context = article["title"] + "\n" + article["text"][:2400]
     rows = []
@@ -122,7 +132,12 @@ def wiki(article, end):
                 if info.get("type") != "disambiguation" and related(term, text, context):
                     link = info["content_urls"]["desktop"]["page"]
                     if validate(link).hostname == f"{lang}.wikipedia.org":
-                        rows.append(source(link, term, text[:900], info.get("timestamp"), "wiki"))
+                        row = source(link, term, text, info.get("timestamp"), "wiki")
+                        from .media import safe_https
+                        thumb = safe_https((info.get("thumbnail") or {}).get("source") or "")
+                        if thumb:
+                            row.update(image=thumb, thumbnail=thumb)
+                        rows.append(row)
                         break
             except (requests.RequestException, ValueError, KeyError):
                 continue
@@ -157,7 +172,14 @@ def exa(article, opposition=False, similar=False):
         if item.get("title") and text:
             row = source(item["url"], item["title"], text, item.get("publishedDate"),
                          "opposition" if opposition else "cross")
-            row.update(author=item.get("author") or "",highlights=highlights,via="Exa "+endpoint)
+            row.update(author=item.get("author") or "",highlights=highlights,via="Exa "+endpoint,
+                       highlights_only=not bool(item.get("text")))
+            from .media import safe_https
+            image, icon = safe_https(item.get("image") or ""), safe_https(item.get("favicon") or "")
+            if image:
+                row["image"] = image
+            if icon:
+                row["favicon"] = icon
             rows.append(row)
     return rows
 
@@ -168,31 +190,36 @@ def dart(article, end=None):
     return disclosures(article, issuer_mentioned, end or time.monotonic()+5)
 
 
-def research(article):
-    from .alternatives import alternatives, excluded, history, local_filings, sector_context
+def research(article, related=()):
+    from .alternatives import blocked, excluded, history, local_filings, sector_context
     end = time.monotonic()+5
     from .alternatives import JOBS
     hosts = excluded(article)
     jobs = [POOL.submit(fn,article,hosts,end-.1) for fn in JOBS.values()]
-    jobs += [POOL.submit(wiki, article, end-.1), POOL.submit(dart, article,end-.1)]
-    done, pending = wait(jobs, timeout=end-time.monotonic())
+    jobs += [POOL.submit(wiki, article, end-.1), POOL.submit(dart, article,end-.1),
+             POOL.submit(exa, article, False, False), POOL.submit(exa, article, False, True)]
+    dated = history(article,hosts,related)
+    done, pending = wait(jobs, timeout=max(0, end-time.monotonic()))
     for job in pending:
         job.cancel()
     rows = [article]
     trace = []
-    for label, job in zip((*JOBS, "위키백과", "전자공시"), jobs):
+    for label, job in zip((*JOBS, "위키백과", "전자공시", "Exa 검색", "Exa 유사"), jobs):
         if job not in done or job.exception():
             trace.append(label + (" 시간 초과" if job in pending else " 연결 실패"))
             continue
         found = job.result()
-        if label in JOBS:
-            found = [row for row in found if row["domain"] not in {kept["domain"] for kept in rows}]
+        if label in JOBS or label.startswith("Exa"):
+            seen = {row["domain"] for row in rows if not row.get("highlights_only")}
+            found = [row for row in found if row["domain"] not in seen
+                     and not blocked(row["url"],hosts) and not mirror(row["url"])]
         rows.extend(found)
-        trace.append(f"{label} {len(job.result())}건")
-    dated = history(article,excluded(article))
+        trace.append(f"{label} {len(found)}건")
     mentioned="\n".join(row["issuer"] for row in sector_context(article))
     article["sector_mentions"]=mentioned
     rows.extend(local_filings(article["title"]+"\n"+article["text"]+"\n"+mentioned))
     rows.extend(dated)
-    trace.append(f"저장 이력 {len(dated)}건")
+    rows.sort(key=lambda row: bool(row.get("highlights_only")))
+    trace.append(f"공개 뉴스 색인 대조 {sum(bool(r.get('rss_only')) for r in dated)}건")
+    trace.append(f"저장 기사 후보 {len(dated)}건 · 유사 기사 {sum(r['via']=='유사 기사' for r in dated)}건 포함")
     return rows, trace

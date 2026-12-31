@@ -34,7 +34,7 @@ export default function Chart({label,height,renderer='svg',draw,select}:Props) {
     const resize = new ResizeObserver(update)
     resize.observe(node)
     const observe = new MutationObserver(update)
-    observe.observe(document.documentElement,{attributes:true,attributeFilter:['data-mood']})
+    observe.observe(document.documentElement,{attributes:true,attributeFilter:['data-mood','data-theme']})
     update()
     return ()=>{resize.disconnect();observe.disconnect();instance.dispose()}
   },[draw,renderer,select])

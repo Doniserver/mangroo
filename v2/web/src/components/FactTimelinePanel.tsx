@@ -1,8 +1,8 @@
 import { Flag, ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { TIMEOUT, post, type Analysis, type Claim } from '../api'
-import { Cite } from './CitationReader'
+import { counterEvidence, TIMEOUT, post, type Analysis, type Claim } from '../api'
+import { Cite, citationLabel, matchesSource } from './CitationReader'
 
 const labels:Record<string,string> = {forecast:'전망',benchmark:'성능 지표',primary:'발표 수치'}
 
@@ -32,6 +32,8 @@ function Fact({claim:c,data:d,number,selected,filter}:{claim:Claim;data:Analysis
       <button onClick={dispute} disabled={sent}><Flag/>{sent?'접수됨':'이의 제기'}</button>
     </div>
     <h3>{c.text}</h3>
+    {c.citations?.filter(ref=>ref.role!=='original' && matchesSource(ref,d.sources)).map(ref=>
+      <blockquote key={ref.source_index}>{citationLabel[ref.role]} <Cite s={d.sources[ref.source_index-1]} label={`[${ref.source_index}]`}/> “{ref.quote}”</blockquote>)}
     {c.nuance.map((s,i)=><p key={i}>{s}</p>)}
     <div className="proof">
       원문 <Cite s={d.article} label="[1]"/>
@@ -42,22 +44,22 @@ function Fact({claim:c,data:d,number,selected,filter}:{claim:Claim;data:Analysis
 }
 
 export default function FactTimelinePanel({data:d,selected,filter}:{data:Analysis;selected:number[];filter:number[]}) {
-  const other = d.counter_perspective
+  const other = counterEvidence(d,filter)
+  if (!d.claims.length && !d.timeline.length && !other.length) return null
   return <aside className="panel">
-    <div className="rubric"><h2>주장 검토</h2><small>AI 초안</small></div>
-    {d.claims.length?d.claims.map((c,i)=><Fact key={c.text} data={d} claim={c} number={i+1} selected={selected.includes(i+1)} filter={filter}/>):<p>검토할 수치 주장을 찾지 못했습니다.</p>}
-    <section className="chronology">
+    {!!d.claims.length && <div className="rubric"><h2>주장 검토</h2><small>AI 초안</small></div>}
+    {d.claims.map((c,i)=><Fact key={c.text} data={d} claim={c} number={i+1} selected={selected.includes(i+1)} filter={filter}/>)}
+    {!!d.timeline.length && <section className="chronology">
       <h2>시간순으로 읽기</h2>
-      {!d.timeline.length && <p>날짜가 명시된 자료가 없습니다.</p>}
       {d.timeline.map(t=><div key={t.url}>
         <time>{t.date.replaceAll('-','.')} {t.kind==='wiki'?'위키 수정':t.kind==='dart'?'공시':'보도'}</time>
         <a href={t.url} target="_blank" rel="noreferrer">{t.title} <ArrowUpRight/></a>
       </div>)}
-    </section>
-    <section className="counter">
+    </section>}
+    {!!other.length && <section className="counter">
       <h2>다른 시선</h2>
-      {other?<><h3><a href={other.url} target="_blank" rel="noreferrer">{other.title} <ArrowUpRight/></a></h3>
-        {other.lines.map(line=><p key={line}>{line}</p>)}</>:<p>별도 출처에서 반론을 확인하지 못했습니다.</p>}
-    </section>
+      {other.map(row=><div key={row.url}><h3><a href={row.url} target="_blank" rel="noreferrer">{row.title} <ArrowUpRight/></a></h3>
+        {row.lines?.map(line=><p key={line}>{line}</p>)}</div>)}
+    </section>}
   </aside>
 }
