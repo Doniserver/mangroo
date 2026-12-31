@@ -13,7 +13,8 @@ SRC_DIR = APP_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from mangroo.api.server import MangrooService, create_stdlib_server  # noqa: E402
+from mangroo.accounts import Accounts  # noqa: E402
+from mangroo.api.server import MangrooService, create_stdlib_server, is_loopback_host  # noqa: E402
 from mangroo.config import DEFAULT_DB_PATH  # noqa: E402
 
 
@@ -24,17 +25,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--db", default=str(DEFAULT_DB_PATH))
     args = ap.parse_args(argv)
 
+    accounts = Accounts.from_env(Path(args.db).parent, args.port)
+    if not accounts.public and not is_loopback_host(args.host):
+        ap.error("밖에서 열리게 하려면 MANGROO_PUBLIC=1 을 함께 주세요. 없으면 누구나 내 폴더와 AI 를 쓰게 됩니다.")
+
     service = MangrooService(db_path=Path(args.db))
     try:
         if service.health()["event_count"] == 0:
             service.collect(offline=True)
         snap_script = APP_ROOT / "scripts" / "export_snapshot.py"
-        subprocess.run(
-            [sys.executable, str(snap_script), "--db", args.db],
-            check=True,
-            cwd=APP_ROOT,
-        )
-        server = create_stdlib_server(service, host=args.host, port=args.port)
+        if not accounts.public:   # 공개 링크는 저장소 파일을 바꾸지 않는다
+            subprocess.run(
+                [sys.executable, str(snap_script), "--db", args.db],
+                check=True,
+                cwd=APP_ROOT,
+            )
+        server = create_stdlib_server(service, host=args.host, port=args.port, accounts=accounts)
         host, port = server.server_address[:2]
         health = service.health()
         print("MANGROO  ·  stdlib")

@@ -19,7 +19,7 @@ URL = "https://news.example/articles/1"
 PAGE = ('<html><head><title>공장에 1조 투자 - 예시일보</title><meta property="og:site_name" content="예시일보">'
         '<meta property="article:published_time" content="2023-12-20T09:00:00+09:00"></head><body><article><p>'
         + "회사가 공장에 1조원을 투자한다고 밝혔다. " * 20 + "</p></article></body></html>").encode()
-SORTED = {"is_article": True, "summary": "요약", "settled": ["이사회 결정"], "open": ["2025년 완공"], "missing": "",
+SORTED = {"is_article": True, "what": "요약", "issue": "", "next": "내년에 정해요", "settled": ["이사회 결정"], "open": ["2025년 완공"], "missing": "",
           "other_view": "다른 시각", "questions": ["2025년에 완공됐나?", "금액이 바뀌었나?", "가동했나?"]}
 OLD, NEW = "20231220800236", "20261228800439"
 
@@ -121,7 +121,7 @@ class MissionTest(unittest.TestCase):
 
     def test_plain_text_or_empty_result_is_asked_again(self):
         report, bodies, _steps = self.sort({"stop_reason": "end_turn", "content": [{"type": "text", "text": "정리"}]},
-                                           call(("save_sorted", {"summary": ""})), call(("save_sorted", SORTED)))
+                                           call(("save_sorted", {"what": ""})), call(("save_sorted", SORTED)))
         self.assertEqual(report["kind"], "sort")
         self.assertIn("save_sorted", bodies[1]["messages"][-1]["content"])
         self.assertTrue(bodies[2]["messages"][-1]["content"][0]["is_error"])
@@ -133,6 +133,53 @@ class MissionTest(unittest.TestCase):
             ai.clean_request({"mode": "sort", "url": "javascript:alert(1)"})
         with self.assertRaisesRegex(ai.AssistantError, "empty"):
             ai.clean_request({"mode": "follow", "case": {"questions": []}})
+
+    def test_summary_is_split_and_empty_parts_are_left_out(self):
+        report, _bodies, _steps = self.sort(call(("save_sorted", SORTED)))
+        self.assertEqual([p["title"] for p in report["parts"]], ["무슨 일인가요", "앞으로 어떻게 되나요"])
+        self.assertEqual(report["summary"], "요약 내년에 정해요")
+
+    def test_answers_keep_only_other_articles_that_were_read(self):
+        read, unread = "https://news.example.com/a", "https://news.example.com/b"
+        fetched = lambda url: {"type": "web_fetch_tool_result", "content": {"type": "web_fetch_result", "url": url}}
+        searched = {"type": "web_search_tool_result", "content": [{"url": read, "title": "진짜 제목 < 경제 < 기사본문 - 예시"}, {"url": unread, "title": "안 읽은 기사"}]}
+        row = {"answer": "답이에요", "title": "모델이 쓴 제목", "outlet": "예시", "date": "2023-11-01"}
+        final = call(("save_answers", {"results": [{**row, "number": 1, "url": read}, {**row, "number": 2, "url": unread},
+                                                   {**row, "number": 3, "url": URL}, {**row, "number": 9, "url": read}, "x"]}))
+        final["content"] = [searched, fetched(read), fetched(URL)] + final["content"]
+        case = {"title": "공장 투자", "url": URL, "date": "2023-12-20", "questions": SORTED["questions"]}
+        report, bodies, _steps = self.run_mission({"mode": "answer", "case": case}, final)
+        self.assertEqual([(r["question"], r["url"], r["title"]) for r in report["results"]], [(SORTED["questions"][0], read, "진짜 제목")])
+        self.assertIn("궁금한 질문", bodies[0]["messages"][0]["content"])
+        report, _bodies, _steps = self.run_mission({"mode": "answer", "case": case}, call(("save_answers", {"results": []})))
+        self.assertEqual(report["results"], [])
+
+    def test_quotes_are_shown_only_when_the_article_has_them(self):
+        real = "회사가 공장에 1조원을 투자한다고 밝혔다."
+        report, _bodies, _steps = self.sort(call(("save_sorted", {
+            **SORTED, "settled": [{"text": "투자 발표", "quote": real}, {"text": "지어낸 근거", "quote": "회사가 공장을 닫는다고 밝혔다."}],
+            "open": [{"text": "", "quote": real}, {"text": "근거 없음", "quote": ""}]})))
+        self.assertEqual(report["settled"], ["투자 발표", "지어낸 근거"])
+        self.assertEqual(report["quotes"], {"settled": [real, ""], "open": [""]})
+        find = missions.find_quote
+        self.assertEqual(find('장관은 "연내  마무리"라고 했다', "앞.\n장관은 “연내 마무리”라고 했다. 뒤."), "장관은 “연내 마무리”라고 했다")
+        self.assertLessEqual(len(find("가나다라 " * 80, "가나다라 " * 90)), missions.QUOTE_CHARS + 1)
+
+    def test_pasted_body_is_sorted_without_an_address(self):
+        body = "입력 2025.1.7 10:00\n\n" + "회사가 공장에 1조원을 투자한다고 밝혔다. " * 12
+        report, bodies, steps = self.run_mission({"mode": "sort", "text": body}, call(("save_sorted", {**SORTED, "title": "공장 투자", "outlet": ""})))
+        self.assertRegex(report["url"], r"^text:[0-9a-f]{12}$")
+        self.assertEqual((report["title"], report["outlet"], report["date"]), ("공장 투자", "", "2025-01-07"))
+        self.assertIn("붙여 넣었다", bodies[0]["messages"][0]["content"])
+        self.assertEqual(steps[0]["note"], "붙여 넣은 본문")
+        # 폴더에 담고 매일 확인할 때도 그대로 쓸 수 있다
+        self.assertEqual(missions.clean_folder({"articles": [report]})["articles"][0]["url"], report["url"])
+        self.assertEqual(missions.clean_source("text:<script>"), "")
+        _report, bodies, _steps = self.run_mission({"mode": "follow", "case": report}, call(("save_followup", {"results": []})),
+                                                   call(("save_followup", {"results": [{"number": 1, "status": "소식 없음"}]})))
+        self.assertNotIn("text:", bodies[0]["messages"][0]["content"])
+        with self.assertRaisesRegex(ai.AssistantError, "too_short"):
+            ai.clean_request({"mode": "sort", "text": "짧은 글"})
 
     def test_filing_errors_do_not_reveal_the_key(self):
         def broken(url):

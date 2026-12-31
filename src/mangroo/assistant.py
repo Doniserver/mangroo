@@ -32,9 +32,11 @@ API_VERSION = "2026-10-21"
 MAX_REQUESTS = 8  # 질문 하나에 모델을 부르는 최대 횟수
 MAX_SECONDS = 240.0
 MAX_TOKENS = 8000
-MAX_PARALLEL = 2
+MAX_PARALLEL = 2   # 동시에 하는 일. 공개 링크에서는 MANGROO_AI_PARALLEL 로 늘린다.
+MAX_WAITING = 60   # 공개 링크에서 하고 있거나 차례를 기다리는 일의 최대 수
 MAX_FOLDER_ITEMS = 30
 MAX_WATCHES = 30
+USER_DAILY = 10  # 공개 링크에서 로그인한 한 사람의 하루 상한. MANGROO_USER_DAILY 로 바꾼다.
 DAILY_DEFAULT = 50  # 하루 질문 수 상한(비용 보호). MANGROO_AI_DAILY 로 바꾼다.
 PAGE_CHARS = 3000
 FILING_CHARS = 8000
@@ -66,7 +68,8 @@ def load_env(path: Path | None = None) -> dict[str, str]:
                 values[key.strip()] = value.strip().strip("\"'")
     except OSError:
         pass
-    for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "MANGROO_CLAUDE_MODEL", "MANGROO_AI_DAILY"):
+    for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "MANGROO_CLAUDE_MODEL", "MANGROO_AI_DAILY", "MANGROO_USER_DAILY", "MANGROO_AI_PARALLEL", "OPENDART_API_KEY",
+                *(name + part for name in ("KAKAO", "NAVER_LOGIN", "GOOGLE") for part in ("_CLIENT_ID", "_CLIENT_SECRET"))):
         if os.environ.get(key):
             values[key] = os.environ[key]
     return values
@@ -110,13 +113,19 @@ def _text(value: Any, limit: int) -> str:
 
 def clean_request(payload: dict[str, Any]) -> dict[str, Any]:
     """화면에서 온 값은 모두 길이와 모양을 다시 맞춘다."""
-    mode = payload.get("mode") if payload.get("mode") in ("sort", "follow") else "ask"
+    mode = payload.get("mode") if payload.get("mode") in ("sort", "follow", "answer") else "ask"
+    if mode == "sort" and payload.get("text"):
+        text = missions.clean_paste(payload["text"])
+        if len(text) < missions.PASTE_MIN:
+            raise AssistantError("too_short")
+        key = missions.paste_key(text)
+        return {"mode": mode, "url": key, "text": text, "question": key, "history": [], "folder": None}
     if mode == "sort":
         url = missions.clean_url(payload.get("url"))
         if not url:
             raise AssistantError("bad_url")
         return {"mode": mode, "url": url, "question": url, "history": [], "folder": None}
-    if mode == "follow":
+    if mode in ("follow", "answer"):
         case = missions.clean_case(payload.get("case"))
         if not case["questions"]:
             raise AssistantError("empty")
@@ -261,6 +270,9 @@ SERVER_TOOLS = [
 # 이용 조건에서 AI 활용을 금지한 매체는 매일 확인에서 찾지 않는다
 NO_AI = ["yna.co.kr", "hani.co.kr"]
 UPDATE_TOOLS = [{**tool, "blocked_domains": NO_AI} for tool in SERVER_TOOLS]
+# 질문 3개의 답이 담긴 기사 찾기. 검색 결과를 바로 보고 고르게 해 헛걸음을 줄인다
+ANSWER_TOOLS = [{**tool, "allowed_callers": ["direct"], **limit} for tool, limit in zip(
+    UPDATE_TOOLS, ({"max_uses": 6}, {"max_uses": 7, "max_content_tokens": 5000}))]
 STEP_LABELS = {
     "search_news": "경제지 5곳 제목 찾기",
     "search_collected": "모아 둔 자료 검색", "read_collected": "자료 읽기", "list_watches": "지켜보는 링크 확인",
@@ -395,13 +407,13 @@ def mission_for(request: dict[str, Any], toolbox: Toolbox, read: Callable[[str],
     filing_tools = missions.FILING_TOOLS if toolbox.filings else []
     if request["mode"] == "sort":
         try:
-            article = missions.read_article(request["url"], *read(request["url"]), today)
-            article = article if len(article["text"]) >= 200 else None
+            article = missions.pasted_article(request["text"], today) if request.get("text") else missions.read_article(request["url"], *read(request["url"]), today)
+            article = article if request.get("text") or len(article["text"]) >= 200 else None
         except Exception:  # 막힌 주소, 접속 실패. 모델이 웹 도구로 다시 읽어 본다.
             article = None
         if article:
             toolbox.article_date = article["date"]
-            on_step({"label": "기사 읽기", "note": article["outlet"] or article["title"][:40]})
+            on_step({"label": "기사 읽기", "note": article["outlet"] or article["title"][:40] or "붙여 넣은 본문"})
         return {"system": missions.SORT_PROMPT, "message": missions.sort_message(request["url"], article, today),
                 "tools": [*filing_tools, *SERVER_TOOLS, missions.SAVE_SORTED], "finish": "save_sorted",
                 "report": lambda given, _known: missions.finish_sort(given, request["url"], article)}
@@ -410,6 +422,11 @@ def mission_for(request: dict[str, Any], toolbox: Toolbox, read: Callable[[str],
         return {"system": missions.FOLLOW_PROMPT, "message": missions.follow_message(case, today),
                 "tools": [*filing_tools, *SERVER_TOOLS, missions.SAVE_FOLLOWUP], "finish": "save_followup",
                 "report": lambda given, known: missions.finish_follow(given, case, known)}
+    if request["mode"] == "answer":
+        case = request["case"]
+        return {"system": missions.ANSWER_PROMPT, "message": missions.answer_message(case, today),
+                "tools": [*ANSWER_TOOLS, missions.SAVE_ANSWERS], "finish": "save_answers",
+                "report": lambda given, known: missions.finish_answers(given, case, known, toolbox.opened)}
     if request["mode"] == "update":
         folder = request["watched"]
         return {"system": missions.UPDATE_PROMPT, "message": missions.update_message(folder, request["news"], request["filings"], today),
@@ -545,64 +562,94 @@ class Assistant:
     def __init__(self, index: Any, ledger: Any, runtime_dir: Path, send: Callable[..., dict[str, Any]] = post_claude,
                  env: Callable[[], dict[str, str]] = load_env) -> None:
         self.index, self.ledger, self.send, self.env = index, ledger, send, env
-        self.watches = Watches(runtime_dir / "watches.json")
+        self.runtime_dir, self.watches = runtime_dir, Watches(runtime_dir / "watches.json")
+        self.owned: dict[str, Watches] = {}
         self.news = News(runtime_dir / "news.sqlite3")
         self.corps_path = runtime_dir / "dart_corps.json"
         self.usage_path = runtime_dir / "ai_usage.json"
         self.lock = threading.Lock()
         self.runs: dict[str, dict[str, Any]] = {}
+        self.owners: dict[str, str] = {}
+        self.slots = threading.Semaphore(max(MAX_PARALLEL, self._limit(self.env(), "MANGROO_AI_PARALLEL", MAX_PARALLEL)))
 
-    def _used_today(self) -> int:
+    def watches_of(self, owner: str) -> Watches:
+        """공개 링크에서는 사람마다 지켜보는 링크를 따로 둔다."""
+        if not owner:
+            return self.watches
+        with self.lock:
+            return self.owned.setdefault(owner, Watches(self.runtime_dir / "users" / f"{owner}.watches.json"))
+
+    def forget(self, owner: str) -> None:
+        with self.lock:
+            self.owned.pop(owner, None)
+        (self.runtime_dir / "users" / f"{owner}.watches.json").unlink(missing_ok=True)
+
+    def _usage(self) -> dict[str, Any]:
+        """오늘 쓴 횟수. count 는 모두 합한 것, users 는 로그인한 사람마다."""
         try:
             data = json.loads(self.usage_path.read_text(encoding="utf-8"))
-            return int(data["count"]) if data.get("day") == time.strftime("%Y-%m-%d") else 0
+            if data["day"] == time.strftime("%Y-%m-%d"):
+                return {"day": data["day"], "count": int(data["count"]), "users": dict(data.get("users") or {})}
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            return 0
+            pass
+        return {"day": time.strftime("%Y-%m-%d"), "count": 0, "users": {}}
 
-    def status(self) -> dict[str, Any]:
-        env = self.env()
+    def status(self, owner: str = "") -> dict[str, Any]:
+        env, used = self.env(), self._usage()
         limit = self._limit(env)
+        left = limit - used["count"]
+        if owner:
+            limit = self._limit(env, "MANGROO_USER_DAILY", USER_DAILY)
+            left = min(left, limit - used["users"].get(owner, 0))
         return {"ready": bool(env.get("ANTHROPIC_API_KEY")), "model": env.get("MANGROO_CLAUDE_MODEL") or DEFAULT_MODEL,
-                "left_today": max(0, limit - self._used_today()), "limit": limit}
+                "left_today": max(0, left), "limit": limit}
 
     @staticmethod
-    def _limit(env: dict[str, str]) -> int:
+    def _limit(env: dict[str, str], name: str = "MANGROO_AI_DAILY", default: int = DAILY_DEFAULT) -> int:
         try:
-            return int(env.get("MANGROO_AI_DAILY") or DAILY_DEFAULT)
+            return int(env.get(name) or default)
         except ValueError:
-            return DAILY_DEFAULT
+            return default
 
     def filings(self, env: dict[str, str] | None = None) -> Filings | None:
         key = (env or self.env()).get("OPENDART_API_KEY")
         return Filings(key, self.corps_path) if key else None
 
-    def start(self, payload: dict[str, Any]) -> str:
-        return self.begin(clean_request(payload))
+    def start(self, payload: dict[str, Any], owner: str = "") -> str:
+        return self.begin(clean_request(payload), owner=owner)
 
     def begin(self, request: dict[str, Any], prepare: Callable[[Toolbox], None] | None = None,
-              finish: Callable[[dict[str, Any]], None] | None = None) -> str:
+              finish: Callable[[dict[str, Any]], None] | None = None, owner: str = "") -> str:
         """일을 시작하고 번호를 돌려준다. finish 는 성공이든 실패든 끝난 뒤 한 번 부른다."""
         env = self.env()
         if not env.get("ANTHROPIC_API_KEY"):
             raise AssistantError("no_key")
-        run_id = uuid.uuid4().hex
+        run_id, watches = uuid.uuid4().hex, self.watches_of(owner)
         run: dict[str, Any] = {"state": "running", "steps": [], "result": None, "error": None}
         with self.lock:
-            if sum(r["state"] == "running" for r in self.runs.values()) >= MAX_PARALLEL:
+            going = [i for i, r in self.runs.items() if r["state"] == "running"]
+            # 공개 링크에서는 거절하지 않고 차례대로 한다. 한 사람은 한 번에 두 개까지만 맡긴다.
+            if len(going) >= (MAX_WAITING if owner else MAX_PARALLEL) or (owner and sum(self.owners.get(i) == owner for i in going) >= 2):
                 raise AssistantError("busy")
-            used = self._used_today()
-            if used >= self._limit(env):
+            used = self._usage()
+            mine = used["users"].get(owner, 0)
+            if used["count"] >= self._limit(env) or (owner and mine >= self._limit(env, "MANGROO_USER_DAILY", USER_DAILY)):
                 raise AssistantError("daily_limit")
+            used["count"] += 1
+            if owner:
+                used["users"][owner] = mine + 1
             self.usage_path.parent.mkdir(parents=True, exist_ok=True)
-            self.usage_path.write_text(json.dumps({"day": time.strftime("%Y-%m-%d"), "count": used + 1}),
-                                       encoding="utf-8")
-            self.runs[run_id] = run
+            self.usage_path.write_text(json.dumps(used), encoding="utf-8")
+            self.runs[run_id], self.owners[run_id] = run, owner
             for old in list(self.runs)[:-100]:
-                del self.runs[old]
+                del self.runs[old], self.owners[old]
 
         def work() -> None:
+            if not self.slots.acquire(blocking=False):
+                run["steps"].append({"label": "차례 기다리기", "note": ""})
+                self.slots.acquire()
             try:
-                toolbox = Toolbox(request, self.index, self.ledger, self.watches, self.filings(env), self.news)
+                toolbox = Toolbox(request, self.index, self.ledger, watches, self.filings(env), self.news)
                 if prepare:
                     prepare(toolbox)
                 run["result"] = run_assistant(request, toolbox, env, run["steps"].append, send=self.send)
@@ -612,6 +659,8 @@ class Assistant:
             except Exception as exc:  # 예상 못 한 응답 모양
                 print(f"[ai] {type(exc).__name__}: {exc}", file=sys.stderr)
                 state, run["error"] = "failed", "api_error"
+            finally:
+                self.slots.release()
             if finish:
                 finish({**run, "state": state})
             run["state"] = state   # 결과를 다 저장한 뒤에 끝났다고 알린다

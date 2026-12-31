@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 
+from mangroo.accounts import SESSION, SESSION_SEC, STATE, STATE_SEC, Accounts, LoginError, Showcase, me_script
 from mangroo.assistant import Assistant, AssistantError
 from mangroo.updates import Updates
 from mangroo.collectors.base import KOREA_TIME, official_today
@@ -581,10 +582,10 @@ def is_loopback_host(host: str) -> bool:
 
 
 AI_POSTS = ("/api/ai/ask", "/api/watches", "/api/watches/check", "/api/watches/remove",
-            "/api/updates/folder", "/api/updates/check", "/api/updates/seen", "/api/updates/remove")
+            "/api/updates/folder", "/api/updates/seen", "/api/updates/remove", "/api/account/logout", "/api/account/delete")
 
 
-def same_origin(headers: Any) -> bool:
+def same_origin(headers: Any, public_origin: str = "") -> bool:
     """돈이 드는 요청과 지켜보기 변경은 이 앱 화면에서 온 것만 받는다.
 
     다른 웹사이트가 이 컴퓨터의 서버를 몰래 부르거나, 남의 도메인이 127.0.0.1 로 바뀌어 들어오는 것을 막는다.
@@ -594,6 +595,8 @@ def same_origin(headers: Any) -> bool:
     name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
     allowed = {"127.0.0.1", "localhost", "[::1]"}
     allowed |= {h.strip().lower() for h in os.environ.get("MANGROO_ALLOWED_HOSTS", "").split(",") if h.strip()}
+    if public_origin:
+        allowed.add(urllib.parse.urlparse(public_origin).hostname or "")
     origin = headers.get("Origin")
     if name not in allowed:
         return False
@@ -734,23 +737,56 @@ def create_stdlib_server(
     *,
     host: str = "127.0.0.1",
     port: int = 0,
+    accounts: Accounts | None = None,
+    showcase: Showcase | None = None,
 ) -> ThreadingHTTPServer:
     """Create stdlib ThreadingHTTPServer exposing the exact same 5-endpoint JSON contract."""
     runtime = Path(service.ledger.db_path).parent
     assistant = Assistant(service.index, service.ledger, runtime)
     updates = Updates(runtime / "updates.json", assistant)
+    accounts = accounts or Accounts(runtime)
+    showcase = showcase or Showcase(APP_ROOT / "fixtures" / "showcase.json")
+    updates.allowed = accounts.is_open
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
-        def _send_json(self, code: int, body: dict[str, Any]) -> None:
+        def _send_json(self, code: int, body: dict[str, Any], *extra: tuple[str, str]) -> None:
             raw = json.dumps(body, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
+            for name, value in extra:
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(raw)
+
+        def _go(self, where: str, *cookies: str) -> None:
+            self.send_response(HTTPStatus.FOUND)
+            self.send_header("Location", where)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            for cookie in cookies:
+                self.send_header("Set-Cookie", cookie)
+            self.end_headers()
+
+        def _login(self, path: str, qs: dict[str, list[str]]) -> None:
+            parts = path.strip("/").split("/")   # auth/kakao 또는 auth/kakao/callback
+            drop = accounts.cookie(STATE, "", 0)
+            try:
+                if len(parts) == 2:
+                    where, state = accounts.begin(parts[1])
+                    self._go(where, accounts.cookie(STATE, state, STATE_SEC))
+                    return
+                if len(parts) != 3 or parts[2] != "callback":
+                    raise LoginError("closed")
+                one = lambda key: (qs.get(key) or [""])[0]
+                session = accounts.finish(parts[1], one("code"), one("state"), accounts.read_cookie(self.headers, STATE))
+            except LoginError as exc:
+                self._go("/app.html?login=" + ("closed" if str(exc) == "closed" else "failed"), drop)
+                return
+            self._go("/app.html?login=ok", drop, accounts.cookie(SESSION, session, SESSION_SEC))
 
         def _read_json(self) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length") or "0")
@@ -764,21 +800,42 @@ def create_stdlib_server(
             qs = urllib.parse.parse_qs(parsed.query)
             path = parsed.path
 
+            if path.startswith("/auth/"):
+                self._login(path, qs)
+                return
+            if accounts.public and path == "/":
+                self._go("/app.html")
+                return
             if path == "/api/health":
                 self._send_json(HTTPStatus.OK, service.health())
                 return
+            if path == "/api/gate":   # 제출 링크가 지금 열려 있는지 물어본다
+                self._send_json(HTTPStatus.OK, {"open": accounts.public and accounts.is_open()},
+                                ("Access-Control-Allow-Origin", "*"), ("Cache-Control", "no-store"))
+                return
+            if path == "/api/me.js":
+                raw = me_script(accounts, showcase, accounts.user(self.headers)).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/javascript; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            user = accounts.user(self.headers) if accounts.public else None
+            owner, guest = user["id"] if user else "", accounts.public and not user
             if path == "/api/ai/status":
-                self._send_json(HTTPStatus.OK, assistant.status())
+                self._send_json(HTTPStatus.OK, {"ready": False, "limit": 0, "left_today": 0} if guest else assistant.status(owner))
                 return
             if path == "/api/ai/run":
                 run = assistant.get((qs.get("id") or [""])[0])
                 self._send_json(HTTPStatus.OK if run else HTTPStatus.NOT_FOUND, run or {"error": "not_found"})
                 return
             if path == "/api/watches":
-                self._send_json(HTTPStatus.OK, {"watches": assistant.watches.list()})
+                self._send_json(HTTPStatus.OK, {"watches": [] if guest else assistant.watches_of(owner).list()})
                 return
             if path == "/api/updates":
-                self._send_json(HTTPStatus.OK, updates.public())
+                self._send_json(HTTPStatus.OK, showcase.updates if guest else updates.public(owner))
                 return
             if path == "/api/briefing":
                 lens = (qs.get("lens") or ["semi_sales"])[0]
@@ -854,30 +911,48 @@ def create_stdlib_server(
                 return
 
             if path in AI_POSTS:
-                if not same_origin(self.headers) or not isinstance(payload, dict):
+                if not same_origin(self.headers, accounts.origin if accounts.public else "") or not isinstance(payload, dict):
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
                     return
+                user = accounts.user(self.headers) if accounts.public else None
+                if accounts.public and not user:   # 둘러보는 사람은 아무것도 바꾸거나 AI 를 부르지 못한다
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "login" if accounts.is_open() else "locked"})
+                    return
+                owner = user["id"] if user else ""
+                watches = assistant.watches_of(owner)
                 try:
+                    if path.startswith("/api/account/"):
+                        if user and path.endswith("/delete"):
+                            updates.forget(owner)
+                            assistant.forget(owner)
+                            accounts.delete(owner)
+                        elif user:
+                            accounts.logout(self.headers)
+                        self._send_json(HTTPStatus.OK, {"status": "ok"}, ("Set-Cookie", accounts.cookie(SESSION, "", 0)))
+                        return
                     if path == "/api/ai/ask":
-                        body = {"run_id": assistant.start(payload)}
+                        body = {"run_id": assistant.start(payload, owner)}
                     elif path == "/api/watches":
-                        body = {"watch": assistant.watches.add(payload.get("url"), str(payload.get("folder_id") or ""))}
+                        body = {"watch": watches.add(payload.get("url"), str(payload.get("folder_id") or ""))}
                     elif path == "/api/watches/check":
-                        body = {"watch": assistant.watches.check(str(payload.get("id") or ""))}
+                        body = {"watch": watches.check(str(payload.get("id") or ""))}
                     elif path.startswith("/api/updates/"):
                         if path == "/api/updates/folder":
-                            updates.put(payload.get("folder"))
+                            updates.put(payload.get("folder"), owner)
                         else:
-                            act = {"check": updates.check, "seen": updates.seen, "remove": updates.remove}
-                            act[path.rsplit("/", 1)[1]](str(payload.get("id") or ""))
-                        body = updates.public()
+                            act = {"seen": updates.seen, "remove": updates.remove}
+                            act[path.rsplit("/", 1)[1]](str(payload.get("id") or ""), owner)
+                        body = updates.public(owner)
                     else:
-                        assistant.watches.remove(str(payload.get("id") or ""))
+                        watches.remove(str(payload.get("id") or ""))
                         body = {"status": "ok"}
                 except AssistantError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                     return
                 self._send_json(HTTPStatus.OK, body)
+                return
+            if accounts.public:   # 자료를 다시 모으거나 바꾸는 나머지 기능은 내 컴퓨터에서만 쓴다
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "locked"})
                 return
             if path == "/api/feedback":
                 try:

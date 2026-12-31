@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import time
 from typing import Any
@@ -17,6 +18,8 @@ from mangroo.webfetch import _decode, extract
 STATUSES = ("그대로", "변경", "취소", "이뤄짐", "소식 없음")
 NEEDS_PROOF = ("그대로", "변경", "취소", "이뤄짐")
 ARTICLE_CHARS = 8000
+PASTE_MIN = 150      # 이보다 짧은 글은 기사 본문으로 보지 않는다. 화면(app.html)과 같은 값
+QUOTE_CHARS = 200    # 원문 문장은 근거를 확인할 만큼만 보여 준다
 
 COMMON = """너는 MANGROO 앱의 AI 에이전트다. 사용자는 전문가가 아니다.
 - 한국어로, 중학생도 알 수 있는 쉬운 말로 짧게 쓴다. 전문 용어는 풀어 쓴다. 표와 이모지는 쓰지 않는다.
@@ -30,19 +33,32 @@ COMMON = """너는 MANGROO 앱의 AI 에이전트다. 사용자는 전문가가 
 
 SORT_PROMPT = COMMON + """
 
-임무: 기사에서 이미 확정된 내용과 아직 확정 안 된 내용을 나누고, 나중에 확인할 질문을 건넨다.
+임무: 기사에서 이미 확정된 내용과 아직 확정 안 된 내용을 나누고, 읽다 보면 궁금해질 질문을 고른다.
 - 기사 날짜까지의 일만 다룬다. 기사 뒤에 생긴 일을 알게 되더라도 어디에도 쓰지 않는다. 뒷이야기는 다른 임무가 맡는다.
 - 기사에 빠진 조건이 있을 만하면 그때의 공시나 자료를 찾아본다. 필요 없으면 찾지 않고 바로 마무리한다.
-- 질문은 나중에 사실로 답할 수 있어야 하고, 하나에 한 가지만 묻는다. 의견이나 주가를 묻지 않는다.
+- 요약은 세 부분으로 나눠, 기사를 안 읽은 사람도 흐름을 알 수 있게 넉넉히 쓴다. 다 합쳐 일곱 문장 안팎이다. 부분끼리 같은 말을 되풀이하지 않는다.
+- 질문은 이 기사를 읽은 사람이 궁금해할 배경, 이유, 뜻, 생활에 미치는 영향이다. 이 기사에 답이 이미 있는 것은 묻지 않는다. 다른 기사에서 사실로 답을 찾을 수 있어야 하고, 하나에 한 가지만 묻는다. '그 뒤 어떻게 됐나'는 다른 임무가 맡으니 묻지 않는다. 의견이나 주가도 묻지 않는다.
+- settled 와 open 의 줄마다, 그 내용이 적힌 기사 문장 하나를 quote 에 글자 그대로 옮긴다. 고치거나 줄이거나 이어 붙이지 않는다. 그런 문장이 기사에 없으면 비운다.
 - 마무리 도구는 save_sorted 다."""
 
 FOLLOW_PROMPT = COMMON + """
 
-임무: 예전 기사에 대해 사용자가 고른 질문마다, 기사 뒤에 실제로 어떻게 됐는지 찾아 답한다.
+임무: 예전 기사에서 확인할 것(질문이나 그때 정해지지 않았던 내용)마다, 기사 뒤에 실제로 어떻게 됐는지 찾아 답한다.
 - 오늘까지 나온 가장 새로운 근거를 찾는다. 도중에 바뀐 것이 여러 번이면 마지막 상태를 답한다.
 - 숫자가 달라졌다면 왜 달라졌는지 원문의 설명까지 확인한다. 계획이 줄어든 것과 지금까지 쓴 돈을 적은 것은 다르다.
 - 찾지 못하면 추측하지 말고 상태를 '소식 없음'으로 한다.
 - 마무리 도구는 save_followup 이다."""
+
+ANSWER_PROMPT = COMMON + """
+
+임무: 기사를 읽은 사람이 궁금해할 질문마다, 답이 실제로 적힌 다른 기사를 하나씩 찾아 짧게 답한다.
+- 질문마다 한 번씩 검색하고, 답이 있을 만한 기사 하나를 골라 본문을 읽어 확인한다. 본문을 읽지 않은 주소는 앱이 버린다.
+- 검색은 모두 6번, 본문 읽기는 7번까지다. 열리지 않는 기사는 다시 열지 말고 다른 매체의 기사를 읽는다. 포털에 옮겨 실린 글보다 매체 누리집의 기사를 고른다.
+- 언론 기사나 정부·기관 발표만 쓴다. 처음 기사 자신은 쓰지 않는다. 되도록 질문마다 다른 기사를 고른다.
+- 답은 고른 그 기사에 적힌 사실만으로 쓴다. 여러 기사를 섞거나 짐작을 보태지 않는다. 계획이나 전망이면 그렇다고 밝힌다.
+- 처음 기사에 나온 일이 그 뒤 어떻게 끝났는지는 앱의 다른 단추가 보여 준다. 배경과 뜻을 설명한 기사를 고르고, 결말은 답에 적지 않는다.
+- 답이 담긴 기사를 찾지 못한 질문은 결과에서 뺀다. 비슷한 기사로 억지로 채우지 않는다.
+- 마무리 도구는 save_answers 다."""
 
 
 UPDATE_PROMPT = COMMON + """
@@ -54,7 +70,7 @@ UPDATE_PROMPT = COMMON + """
 - 최대 4개. 적을수록 좋다. 고를 것이 없으면 items 를 비운다. 폴더 주제와 이름만 같은 소식, 주가 시황, 사설, 홍보 글은 고르지 않는다.
 - 폴더 기사의 내용이 바뀌었거나 그때 확정 안 된 것이 정해졌으면 '달라진 내용'이다. 이것이 가장 중요하다. before 에 그때 내용, after 에 지금 내용을 적는다.
 - '달라진 내용'은 반드시 기사나 공시 원문을 읽고 확인한 뒤 고른다. 읽지 못한 기사는 제목에 있는 사실만 쓰고 '새 소식'으로 고른다.
-- change 와 after 에는 url 로 건 그 문서에 적힌 사실만 쓴다. 다른 기사에서 본 내용이나 짐작한 관계를 섞지 않는다. before 와 after 는 같은 항목(같은 날짜, 같은 금액, 같은 결정)을 견준 것이어야 한다. 견줄 것이 없으면 '새 소식'이다.
+- headline, change, after 에는 url 로 건 그 문서에 적힌 사실만 쓴다. 다른 기사에서 본 내용이나 짐작한 관계를 섞지 않는다. before 와 after 는 같은 항목(같은 날짜, 같은 금액, 같은 결정)을 견준 것이어야 한다. 견줄 것이 없으면 '새 소식'이다.
 - 매일경제와 조선비즈는 AI 가 본문을 읽는 것을 막아 두었다. 열려고 하지 말고 제목만 참고한다.
 - 다음에 AI 없이 새 기사를 찾을 수 있게 keywords 와 companies 도 적는다.
 - 마무리 도구는 save_updates 다."""
@@ -64,21 +80,30 @@ def _strings(description: str, count: int) -> dict[str, Any]:
     return {"type": "array", "items": {"type": "string"}, "maxItems": count, "description": description}
 
 
+def _quoted(description: str) -> dict[str, Any]:
+    return {"type": "array", "maxItems": 3, "description": description, "items": {
+        "type": "object", "required": ["text", "quote"], "properties": {
+            "text": {"type": "string", "description": "쉬운 말로 짧게 쓴 내용"},
+            "quote": {"type": "string", "description": "근거가 된 기사 문장 하나. 글자 그대로. 없으면 빈 글자"}}}}
+
+
 SAVE_SORTED = {
     "name": "save_sorted", "description": "구분한 결과를 사용자에게 보여 주고 일을 끝낸다.",
     "input_schema": {
-        "type": "object", "required": ["is_article", "summary", "settled", "open", "missing", "other_view", "questions"],
+        "type": "object", "required": ["is_article", "what", "issue", "next", "settled", "open", "missing", "other_view", "questions"],
         "properties": {
             "is_article": {"type": "boolean", "description": "읽은 것이 기사나 발표문이면 true. 못 읽었거나 다른 글이면 false."},
             "title": {"type": "string", "description": "기사 제목"},
             "outlet": {"type": "string", "description": "매체 이름"},
             "date": {"type": "string", "description": "기사 날짜 YYYY-MM-DD. 모르면 빈 글자"},
-            "summary": {"type": "string", "description": "쉬운 요약. 두세 문장"},
-            "settled": _strings("확정된 내용. 이미 일어났거나 공식으로 결정된 것. 한 줄에 하나, 짧게", 3),
-            "open": _strings("아직 확정 안 된 내용. 계획, 전망, 조건이 붙은 것. 한 줄에 하나, 짧게", 3),
+            "what": {"type": "string", "description": "요약 '무슨 일인가요'. 누가 무엇을 했는지 두세 문장. 기사를 못 읽었으면 그 까닭"},
+            "issue": {"type": "string", "description": "요약 '무엇이 문제인가요'. 쟁점, 걱정, 맞서는 의견 두세 문장. 기사에 없으면 빈 글자"},
+            "next": {"type": "string", "description": "요약 '앞으로 어떻게 되나요'. 남은 절차와 일정 한두 문장. 기사에 없으면 빈 글자"},
+            "settled": _quoted("확정된 내용. 이미 일어났거나 공식으로 결정된 것. 한 줄에 하나"),
+            "open": _quoted("아직 확정 안 된 내용. 계획, 전망, 조건이 붙은 것. 한 줄에 하나"),
             "missing": {"type": "string", "description": "놓치기 쉬운 조건 한 문장. 없으면 빈 글자"},
             "other_view": {"type": "string", "description": "다르게 볼 수 있는 점 한 문장"},
-            "questions": _strings("나중에 확인할 질문 3개. 각각 40자 안팎", 3),
+            "questions": _strings("읽다 보면 궁금한 점 3개. 말하듯 짧은 물음, 각각 30자 안팎. 예: 두 회사는 왜 합치려고 하나요?", 3),
         }}}
 
 SAVE_FOLLOWUP = {
@@ -99,6 +124,23 @@ SAVE_FOLLOWUP = {
                     "source": {"type": "string", "description": "근거 이름. 매체 이름이나 '전자공시'"},
                 }}}}}}
 
+SAVE_ANSWERS = {
+    "name": "save_answers", "description": "찾은 답과 기사를 사용자에게 보여 주고 일을 끝낸다.",
+    "input_schema": {
+        "type": "object", "required": ["results"],
+        "properties": {"results": {
+            "type": "array", "maxItems": 3, "description": "답이 담긴 기사를 찾은 질문만", "items": {
+                "type": "object", "required": ["number", "answer", "url", "title", "date"],
+                "properties": {
+                    "number": {"type": "integer", "description": "질문 번호"},
+                    "answer": {"type": "string", "description": "그 기사에 적힌 답. 두세 문장. '~예요', '~했어요'로 끝낸다"},
+                    "url": {"type": "string", "description": "본문을 읽은 그 기사 주소"},
+                    "title": {"type": "string", "description": "그 기사의 원래 제목"},
+                    "outlet": {"type": "string", "description": "매체 이름"},
+                    "date": {"type": "string", "description": "그 기사가 나온 날짜 YYYY-MM-DD. 모르면 빈 글자"},
+                }}}}}}
+SUMMARY_PARTS = (("what", "무슨 일인가요"), ("issue", "무엇이 문제인가요"), ("next", "앞으로 어떻게 되나요"))
+
 KINDS = ("달라진 내용", "새 소식", "관련 기사")
 MAX_UPDATES = 4
 SAVE_UPDATES = {
@@ -107,11 +149,12 @@ SAVE_UPDATES = {
         "type": "object", "required": ["items", "keywords", "companies"],
         "properties": {
             "items": {"type": "array", "maxItems": MAX_UPDATES, "items": {
-                "type": "object", "required": ["kind", "about", "title", "change", "url", "date", "same_urls"],
+                "type": "object", "required": ["kind", "about", "title", "headline", "change", "url", "date", "same_urls"],
                 "properties": {
                     "kind": {"type": "string", "enum": list(KINDS)},
                     "about": {"type": "integer", "description": "관련된 폴더 기사 번호"},
                     "title": {"type": "string", "description": "기사나 공시의 원래 제목"},
+                    "headline": {"type": "string", "description": "change 의 사실을 신문 제목처럼 줄인 말. 22자 안팎. 과장하지 않는다. 예: 석유화학 재편, 연내 마무리 못 해"},
                     "change": {"type": "string", "description": "새로 알게 된 사실 한 문장. 60자 안팎. '~했어요', '~예요'로 끝낸다('~했대요'는 쓰지 않는다). 이 문장만 읽어도 알 수 있게 무엇이 어떻게 됐는지를 먼저 쓴다. 예: 석유화학 재편이 올해 안에 끝나지 못하고 내년으로 넘어갔어요"},
                     "before": {"type": "string", "description": "달라진 내용일 때만. 폴더 기사 때의 내용. 아주 짧게"},
                     "after": {"type": "string", "description": "달라진 내용일 때만. 지금 내용. 아주 짧게"},
@@ -161,6 +204,16 @@ def clean_url(value: Any) -> str:
     return text if re.match(r"https?://[^\s<>\"]+$", text, re.IGNORECASE) else ""
 
 
+def clean_source(value: Any) -> str:
+    """기사 주소. 본문을 붙여 넣은 기사는 주소 대신 text:… 표시를 쓴다."""
+    text = str(value or "").strip()
+    return text if re.fullmatch(r"text:[0-9a-f]{12}", text) else clean_url(text)
+
+
+def shown_url(url: str) -> str:
+    return "주소 없음. 사용자가 본문을 붙여 넣은 기사" if url.startswith("text:") else url
+
+
 # ---- 기사 읽기 ----
 
 def _meta(html: str, *names: str) -> str:
@@ -197,18 +250,48 @@ def read_article(url: str, body: bytes, content_type: str, today: str) -> dict[s
             "date": article_date(html, text, url, today), "text": text[:ARTICLE_CHARS]}
 
 
+def clean_paste(value: Any) -> str:
+    """붙여 넣은 본문. 줄바꿈은 남기고 빈 줄과 겹친 칸만 정리한다."""
+    text = value if isinstance(value, str) else ""
+    return "\n".join(row for row in (" ".join(r.split()) for r in text[:ARTICLE_CHARS * 4].splitlines()) if row)[:ARTICLE_CHARS]
+
+
+def paste_key(text: str) -> str:
+    return "text:" + hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def pasted_article(text: str, today: str) -> dict[str, str]:
+    return {"url": paste_key(text), "title": "", "outlet": "", "date": article_date("", text, "", today), "text": text}
+
+
+def find_quote(quote: Any, text: str) -> str:
+    """기사에 정말 있는 문장만 돌려준다. 따옴표 모양과 띄어쓰기 차이는 봐준다."""
+    plain = lambda t: " ".join(str(t or "").split()).translate(str.maketrans("“”„‘’‚", "\"\"\"'''"))
+    original, wanted = " ".join(text.split()), plain(quote)
+    at = plain(text).find(wanted) if len(wanted) >= 8 else -1
+    if at < 0:
+        return ""
+    found = original[at:at + len(wanted)]
+    return found if len(found) <= QUOTE_CHARS else found[:QUOTE_CHARS].rstrip() + "…"
+
+
 # ---- 화면에서 온 요청 ----
 
 def clean_case(value: Any) -> dict[str, Any]:
     """저장해 둔 기사와 고른 질문."""
     case = value if isinstance(value, dict) else {}
     rows = lambda key, count, limit: [t for t in (line(v, limit) for v in (case.get(key) or [])[:count]) if t]
-    return {"title": line(case.get("title"), 200), "url": clean_url(case.get("url")), "date": clean_date(case.get("date")),
-            "summary": line(case.get("summary"), 800), "settled": rows("settled", 3, 300), "open": rows("open", 3, 300),
+    return {"title": line(case.get("title"), 200), "url": clean_source(case.get("url")), "date": clean_date(case.get("date")),
+            "summary": line(case.get("summary"), 1200), "settled": rows("settled", 3, 300), "open": rows("open", 3, 300),
             "questions": rows("questions", 3, 200)}
 
 
 def sort_message(url: str, article: dict[str, str] | None, today: str) -> str:
+    if url.startswith("text:"):
+        return (f"오늘 날짜: {today}\n구분할 기사: 사용자가 본문을 직접 붙여 넣었다. 주소는 없다.\n"
+                f"기사 날짜: {article['date'] or '찾지 못함. 본문에 적혀 있지 않으면 date 를 비운다'}\n"
+                "제목과 매체는 본문에 있으면 적고, 제목이 없으면 내용에 맞게 짧게 붙인다. 매체를 모르면 비운다.\n"
+                + fence_untrusted_doc(article["text"], source="article"))
     head = f"오늘 날짜: {today}\n구분할 기사 주소: {url}"
     if article is None:
         return head + "\n앱이 이 주소를 읽지 못했다. 웹 페이지 읽기로 직접 읽어라."
@@ -220,9 +303,16 @@ def follow_message(case: dict[str, Any], today: str) -> str:
     article = "\n".join([f"제목: {case['title']}", f"요약: {case['summary']}",
                          "그때 확정된 내용: " + " / ".join(case["settled"]), "그때 확정 안 된 내용: " + " / ".join(case["open"])])
     questions = "\n".join(f"{n}. {q}" for n, q in enumerate(case["questions"], 1))
-    return (f"오늘 날짜: {today}\n기사 날짜: {case['date'] or '모름'}\n기사 주소: {case['url']}\n"
+    return (f"오늘 날짜: {today}\n기사 날짜: {case['date'] or '모름'}\n기사 주소: {shown_url(case['url'])}\n"
             + fence_untrusted_doc(article, source="saved_article")
-            + "\n사용자가 고른 질문\n" + fence_untrusted_doc(questions, source="questions"))
+            + "\n확인할 것\n" + fence_untrusted_doc(questions, source="questions"))
+
+
+def answer_message(case: dict[str, Any], today: str) -> str:
+    questions = "\n".join(f"{n}. {q}" for n, q in enumerate(case["questions"], 1))
+    return (f"오늘 날짜: {today}\n처음 기사 날짜: {case['date'] or '모름'}\n처음 기사 주소: {shown_url(case['url'])}\n"
+            + fence_untrusted_doc(f"제목: {case['title']}\n요약: {case['summary']}", source="saved_article")
+            + "\n궁금한 질문\n" + fence_untrusted_doc(questions, source="questions"))
 
 
 def clean_folder(value: Any) -> dict[str, Any]:
@@ -238,7 +328,7 @@ def clean_folder(value: Any) -> dict[str, Any]:
 
 
 def update_message(folder: dict[str, Any], news: list[dict[str, Any]], filings: list[str], today: str) -> str:
-    articles = "\n".join(f"{n}. {a['date'] or '날짜 모름'} {a['title']} ({a['url']})\n   요약: {a['summary']}\n   그때 확정: "
+    articles = "\n".join(f"{n}. {a['date'] or '날짜 모름'} {a['title']} ({shown_url(a['url'])})\n   요약: {a['summary']}\n   그때 확정: "
                          + " / ".join(a["settled"]) + "\n   그때 미정: " + " / ".join(a["open"])
                          for n, a in enumerate(folder["articles"], 1))
     shown = "\n".join(f"- {f['date']} {f['outlet']} {f['title']}: {f['change']}" for f in folder["finds"][:20])
@@ -256,16 +346,23 @@ def update_message(folder: dict[str, Any], news: list[dict[str, Any]], filings: 
 def finish_sort(given: dict[str, Any], url: str, article: dict[str, str] | None) -> dict[str, Any] | None:
     """화면에 보일 결과. 칸이 비어 쓸 수 없으면 None."""
     rows = lambda key: [t for t in (line(v, 300) for v in (given.get(key) if isinstance(given.get(key), list) else [])[:3]) if t]
-    summary, questions = line(given.get("summary"), 800), rows("questions")
+    parts = [{"title": title, "text": text} for key, title in SUMMARY_PARTS if (text := line(given.get(key), 500))]
+    summary, questions = " ".join(p["text"] for p in parts), rows("questions")
     if given.get("is_article") is False:
         return {"kind": "unreadable", "reason": summary}
-    if not summary or not questions:
+    if not line(given.get("what"), 500) or not questions:
         return None
     article = article or {}
+    def quoted(key: str) -> tuple[list[str], list[str]]:
+        found = [r if isinstance(r, dict) else {"text": r} for r in (given.get(key) if isinstance(given.get(key), list) else [])[:3]]
+        found = [(line(r.get("text"), 300), find_quote(r.get("quote"), article.get("text", ""))) for r in found]
+        return [t for t, _q in found if t], [q for t, q in found if t]
+
+    (settled, settled_quotes), (still_open, open_quotes) = quoted("settled"), quoted("open")
     return {"kind": "sort", "url": url, "title": article.get("title") or line(given.get("title"), 200) or url,
             "outlet": article.get("outlet") or line(given.get("outlet"), 40) or urlsplit(url).hostname or "",
-            "date": article.get("date") or clean_date(given.get("date")), "summary": summary, "settled": rows("settled"),
-            "open": rows("open"), "missing": line(given.get("missing"), 300), "other_view": line(given.get("other_view"), 300),
+            "date": article.get("date") or clean_date(given.get("date")), "summary": summary, "parts": parts, "settled": settled,
+            "open": still_open, "quotes": {"settled": settled_quotes, "open": open_quotes}, "missing": line(given.get("missing"), 300), "other_view": line(given.get("other_view"), 300),
             "questions": questions}
 
 
@@ -294,6 +391,34 @@ def finish_follow(given: dict[str, Any], case: dict[str, Any], known: set[str]) 
             "checked": time.strftime("%Y-%m-%d"), "results": results}
 
 
+def plain_title(title: str, outlet: str) -> str:
+    """검색에서 온 제목의 꼬리(' < 경제 < 기사본문 - 매체')를 뗀다."""
+    cut = re.split(r"\s+<\s+", title, maxsplit=1)[0]
+    return (re.sub(r"\s*[-|:]\s*" + re.escape(outlet) + r"\s*$", "", cut) if outlet else cut) or title
+
+
+def finish_answers(given: dict[str, Any], case: dict[str, Any], known: dict[str, dict[str, str]], opened: set[str]) -> dict[str, Any] | None:
+    """질문마다 답과 기사 하나. 본문을 읽지 않은 기사와 처음 기사 자신은 버린다."""
+    if not isinstance(given.get("results"), list):
+        return None
+    seen, titles = {u.rstrip("/") for u in opened}, {u.rstrip("/"): row for u, row in known.items()}
+    results: dict[int, dict[str, str]] = {}
+    for row in given["results"]:
+        row = row if isinstance(row, dict) else {}
+        number, url, answer = row.get("number"), clean_url(row.get("url")), line(row.get("answer"), 500)
+        key = url.rstrip("/")
+        if not isinstance(number, int) or not 1 <= number <= len(case["questions"]) or number in results:
+            continue
+        if not answer or key not in seen or key == case["url"].rstrip("/"):
+            continue
+        fact = titles.get(key) or {}
+        outlet = fact.get("outlet") or line(row.get("outlet"), 40) or urlsplit(url).hostname or ""
+        results[number] = {"question": case["questions"][number - 1], "answer": answer, "url": url,
+                           "title": plain_title(line(fact.get("title") or row.get("title"), 200), outlet) or url, "outlet": outlet,
+                           "date": clean_date(row.get("date"))}
+    return {"kind": "answers", "results": [results[n] for n in sorted(results)]}
+
+
 def finish_update(given: dict[str, Any], folder: dict[str, Any], known: dict[str, dict[str, str]], read: set[str],
                   today: str) -> dict[str, Any] | None:
     """고른 소식. 본 적 없는 주소, 이미 보여 준 것, 서로 겹치는 것은 코드가 한 번 더 버린다.
@@ -319,7 +444,7 @@ def finish_update(given: dict[str, Any], folder: dict[str, Any], known: dict[str
         about = folder["articles"][min(max(number, 1), len(folder["articles"])) - 1]
         date = (fact.get("date") or article_date("", "", url, today) or clean_date(row.get("date")))[:10]
         if not date or date > today or (about["date"] and date < about["date"]):
-            continue   # 폴더 기사보다 먼저 나온 것은 뒷소식이 아니다
+            continue   # 폴더 기사보다 먼저 나온 것은 새 소식이 아니다
         filing = "dart.fss.or.kr" in url   # 정정 공시는 제목이 늘 같으므로 접수번호(주소)로만 가른다
         if not title or (not filing and any(same_story({"title": title, "date": date}, x) for x in shown)):
             continue
@@ -335,7 +460,7 @@ def finish_update(given: dict[str, Any], folder: dict[str, Any], known: dict[str
                 here.add(bare(other))
                 same.append({"url": other, "title": twin["title"], "outlet": twin.get("outlet") or urlsplit(other).hostname or ""})
         used |= here
-        items.append({"kind": kind, "about": about["url"], "title": title, "change": change, "url": url, "date": date,
+        items.append({"kind": kind, "about": about["url"], "title": title, "headline": line(row.get("headline"), 40), "change": change, "url": url, "date": date,
                       "outlet": fact.get("outlet") or line(row.get("outlet"), 40) or urlsplit(url).hostname or "",
                       "before": before if kind == "달라진 내용" else "", "after": after if kind == "달라진 내용" else "",
                       "same": same[:8]})

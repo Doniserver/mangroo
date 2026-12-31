@@ -42,6 +42,12 @@ class Updates:
         self.queue: list[str] = []
         self.current, self.run_id = "", ""
         self.worker: threading.Thread | None = None
+        self.allowed: Callable[[], bool] = lambda: True   # 공개 링크를 잠근 동안에는 자동 확인도 쉰다
+
+    # 공개 링크에서는 폴더 번호 앞에 주인을 붙여 사람마다 나눈다. 혼자 쓸 때는 주인이 없다
+    @staticmethod
+    def _key(owner: str, folder_id: str) -> str:
+        return owner + "/" + folder_id if owner else folder_id
 
     # ---- 저장 ----
 
@@ -65,22 +71,26 @@ class Updates:
         temp.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
         temp.replace(self.path)
 
-    def public(self) -> dict[str, Any]:
+    def public(self, owner: str = "") -> dict[str, Any]:
         with self.lock:
             folders = []
             for row in self._load().values():
+                if not row["id"].startswith(self._key(owner, "")):
+                    continue
                 view = {k: row[k] for k in PUBLIC}
+                view["id"] = row["id"][len(self._key(owner, "")):]
                 view["state"] = "running" if row["id"] == self.current else "waiting" if row["id"] in self.queue else ""
                 run = self.assistant.get(self.run_id) if view["state"] == "running" else None
                 view["steps"] = list(run["steps"]) if run else row.get("steps", []) if not view["state"] else []
                 folders.append(view)
             return {"folders": folders, "outlets": [name for name, _domain, _urls in FEEDS], "hour": HOUR}
 
-    def put(self, payload: Any) -> None:
-        """화면의 폴더를 받아 둔다. 자동 업데이트를 켜면 바로 한 번 확인한다."""
+    def put(self, payload: Any, owner: str = "") -> None:
+        """화면의 폴더를 받아 둔다. 자동 업데이트를 켜면 다가오는 아침 7시부터 확인한다."""
         folder = missions.clean_folder(payload)
         if not folder["id"] or not folder["name"]:
             raise AssistantError("bad_folder")
+        folder["id"] = self._key(owner, folder["id"])
         backup = payload.get("backup") if isinstance(payload.get("backup"), dict) else {}
         if len(json.dumps(backup, ensure_ascii=False)) > BACKUP_CHARS:
             backup = {}
@@ -98,18 +108,23 @@ class Updates:
                           "error": "", "tries": 0, "tried_at": 0}
             if old and {a["url"] for a in old["articles"]} != {a["url"] for a in folder["articles"]}:
                 row["ai_at"] = 0   # 새로 담은 기사는 다음 확인 때 처음부터 찾아본다
+            if folder["auto"] and not (old and old["auto"]):
+                row["since"] = self.clock()
             rows[folder["id"]] = {**row, **folder, "backup": backup}
             self._save(rows)
-            if folder["auto"] and not (old and old["auto"]):
-                self.check(folder["id"])
 
-    def remove(self, folder_id: str) -> None:
+    def remove(self, folder_id: str, owner: str = "") -> None:
         with self.lock:
             rows = self._load()
-            rows.pop(folder_id, None)
+            rows.pop(self._key(owner, folder_id), None)
             self._save(rows)
 
-    def seen(self, folder_id: str) -> None:
+    def forget(self, owner: str) -> None:
+        with self.lock:
+            self._save({k: v for k, v in self._load().items() if not k.startswith(owner + "/")})
+
+    def seen(self, folder_id: str, owner: str = "") -> None:
+        folder_id = self._key(owner, folder_id)
         with self.lock:
             row = self._load().get(folder_id)
             if row:
@@ -227,12 +242,14 @@ class Updates:
         ready = []
         for row in self._load().values():
             tries = row["tries"] if row["tried_at"] >= start else 0
-            if row["auto"] and row["articles"] and row["checked_at"] < start and tries < MAX_TRIES \
+            if row["auto"] and row["articles"] and row.get("since", 0) < start and row["checked_at"] < start and tries < MAX_TRIES \
                     and now - row["tried_at"] > 1800 * bool(tries):
                 ready.append(row["id"])
         return ready
 
     def tick(self) -> None:
+        if not self.allowed():
+            return
         if self.clock() - self.news.polled_at > POLL_SECONDS and any(r["auto"] for r in self._load().values()):
             self.news.poll()
         for folder_id in self.due():

@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from mangroo import assistant as ai, missions, news, updates, webfetch  # noqa: E402
+from mangroo.api import server
 from mangroo.filings import viewer_url  # noqa: E402
 
 BASE = "https://www.hankyung.com/article/"
@@ -126,11 +127,14 @@ class UpdatesTest(unittest.TestCase):
             "items": self.reply, "keywords": ["두나무"], "companies": []}}]}
 
     def put(self, **extra):
+        self.now -= 86400   # 어제 켜 둔 폴더의 오늘 확인
         self.up.put({"id": "f1", "name": "두나무", "auto": True, "articles": [ARTICLE], **extra})
+        self.now += 86400
+        self.up.check("f1")
         self.assertTrue(self.up.wait())
         return self.up.public()["folders"][0]
 
-    def test_turning_on_checks_once_and_hides_what_was_shown(self):
+    def test_check_finds_news_once_and_hides_what_was_shown(self):
         folder = self.put()
         self.assertEqual([f["title"] for f in folder["finds"]], [BAN["title"]])
         self.assertTrue(folder["finds"][0]["new"])
@@ -138,6 +142,15 @@ class UpdatesTest(unittest.TestCase):
         self.up.seen("f1")
         self.assertFalse(self.up.public()["folders"][0]["finds"][0]["new"])
         self.assertEqual(len(self.bodies), 1)
+
+    def test_turning_on_waits_for_the_next_seven_oclock(self):
+        self.up.put({"id": "f1", "name": "두나무", "auto": True, "articles": [ARTICLE]})
+        self.up.tick()
+        self.assertTrue(self.up.wait())
+        self.assertEqual((self.bodies, self.up.public()["folders"][0]["state"]), ([], ""))
+        self.now = updates.seven(self.now) + 86400
+        self.assertEqual(self.up.due(), ["f1"])
+        self.assertNotIn("/api/updates/check", server.AI_POSTS)   # 화면에서 바로 확인시키는 길은 없다
 
     def test_nothing_new_means_no_ai_call(self):
         self.put()

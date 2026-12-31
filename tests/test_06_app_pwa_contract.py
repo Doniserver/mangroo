@@ -95,8 +95,28 @@ class TestAppPwaContract(unittest.TestCase):
             "generated_at",
             "./manifest.webmanifest",
             "./sw.js",
+            'omni.setAttribute("placeholder", "기사 주소 또는 본문을 붙여 넣으세요")',
+            '["vault", "보관함", "folder"]',
         ):
             self.assertIn(token, app_html, token)
+        for text in ('["me", "내 계정", "user"]', "./api/me.js", "간편하게 시작하기"):
+            self.assertIn(text, app_html)
+        # 화면에는 상태를 설명하는 말을 두지 않는다
+        for text in ("체험판", "발표 때", "둘러보는 중", "둘러보기만", "혼자 쓰는 중"):
+            self.assertNotIn(text, app_html)
+        self.assertNotIn("폴더함", app_html)
+        self.assertNotIn("뒷소식", app_html)
+        # 보관함 폴더는 한 줄 목록과 표지, 두 모양 가운데 고른다
+        for text in ("한 줄 목록으로 보기", "표지로 보기"):
+            self.assertIn(text, app_html)
+        # 새 소식 탭은 위쪽 버튼으로 폴더를 고르고, 제목을 눌러 펼친다
+        for text in ("ui13-pick", '"폴더 고르기"', "ui13-row"):
+            self.assertIn(text, app_html)
+        # 폴더에 담은 기사는 새 화면에서 열고, 뒤로가기로 그 폴더에 돌아온다
+        for text in ("openCase(note, folder)", "‹ 뒤로가기", "openFolder(folder)"):
+            self.assertIn(text, app_html)
+        for old in ("ui12-file", "pref.list", "ui4-list", "이 폴더에 담을 기사", "저장한 답", "이 답 폴더에 저장", "최근 본 글"):
+            self.assertNotIn(old, app_html)
 
 
 if __name__ == "__main__":
